@@ -17,7 +17,35 @@ from src.core.dependencies import (
     create_repository_factory,
     create_adapter_factory
 )
-from src.api.routes import create_routes
+# Import route modules directly
+from fastapi import APIRouter
+from typing import List
+
+# Import all route modules
+from src.api.routes.health import router as health_router
+from src.api.routes.chat import router as chat_router
+from src.api.routes.tasks import router as task_router
+from src.api.routes.memories import router as memory_router
+from src.api.routes.sessions import router as session_router
+from src.api.routes.admin import router as admin_router
+from src.api.routes.uploads import router as upload_router
+from src.api.routes.audio import router as audio_router
+from src.api.routes.index import router as index_router
+
+def create_routes() -> List[APIRouter]:
+    """Create and configure all API routes."""
+    return [
+        health_router,
+        chat_router,
+        task_router,
+        memory_router,
+        session_router,
+        admin_router,
+        upload_router,
+        audio_router,
+        index_router,
+    ]
+
 from src.api.middleware import create_middleware
 
 logger = get_logger(__name__)
@@ -98,6 +126,62 @@ def create_application() -> FastAPI:
 
         # Ensure data directory exists
         settings.ensure_data_dir()
+
+        # Legacy startup bootstrap logic
+        try:
+            from src.core.legacy import ensure_db, ingest_from_dir, fetch_repo_snapshot, RetrieverManager
+            from src.core.config import DATA_DIR, INDEX_FAISS, DOCS_PKL
+            import os
+            import shutil
+
+            os.makedirs(DATA_DIR, exist_ok=True)
+            ensure_db()  # create ./data/memory.sqlite and tables if needed
+
+            ref = os.getenv("GITHUB_REF") or os.getenv("GITHUB_BRANCH")
+            use_github = all(os.getenv(k) for k in ("GITHUB_OWNER","GITHUB_REPO","GITHUB_TOKEN")) and bool(ref)
+            index_exists = os.path.exists(INDEX_FAISS) and os.path.exists(DOCS_PKL)
+
+            if not index_exists:
+                if use_github:
+                    tmp = fetch_repo_snapshot()
+                    try:
+                        ingest_from_dir(tmp)
+                    finally:
+                        shutil.rmtree(tmp, ignore_errors=True)
+                else:
+                    # Fallback: build from local vault directory if provided
+                    ingest_from_dir("./vault")
+
+            # Warm retriever (loads FAISS + docs)
+            _ = RetrieverManager.get_retriever_sync()
+            logger.info("Legacy startup bootstrap completed")
+
+        except Exception as e:
+            logger.warning(f"Legacy startup bootstrap warning: {e}")
+
+        # Model warming loop
+        try:
+            import asyncio
+            from src.core.legacy import cerebras_chat
+
+            async def _keep_warm_loop():
+                while True:
+                    try:
+                        await asyncio.sleep(180)  # every 3 minutes
+                        ping_msgs = [
+                            {"role": "system", "content": "You are a helpful assistant. Reply with 'ok'."},
+                            {"role": "user", "content": "ping"}
+                        ]
+                        # Fire-and-forget minimal call
+                        _ = cerebras_chat(ping_msgs, temperature=0.0, max_tokens=2)
+                    except Exception:
+                        pass
+
+            asyncio.create_task(_keep_warm_loop())
+            logger.info("Model warming loop started")
+
+        except Exception as e:
+            logger.warning(f"Model warming setup warning: {e}")
 
         # Log configuration
         logger.info("Configuration loaded", extra={

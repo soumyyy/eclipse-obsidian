@@ -6,16 +6,14 @@ import re
 from datetime import datetime
 
 from ..domain.models import TaskItem
-from ..infrastructure.database.sqlite_repo import SQLiteTaskRepository
-from ..interfaces.llm_adapter import LLMAdapter
-from ..core.dependencies import resolve
+from ..core.dependencies import resolve, ITaskRepository, ILLMAdapter
 
 
 class TaskService:
     """Service for handling task-related business logic"""
 
     def __init__(self):
-        self.task_repo: SQLiteTaskRepository = resolve(SQLiteTaskRepository)
+        self.task_repo: ITaskRepository = resolve(ITaskRepository)
         self.llm_adapter: ILLMAdapter = resolve(ILLMAdapter)
 
     async def extract_tasks_from_message(

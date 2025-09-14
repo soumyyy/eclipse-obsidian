@@ -48,6 +48,18 @@ def create_routes() -> List[APIRouter]:
         from .routes.admin import router as admin_router
         routers.append(admin_router)
 
+        # Upload routes
+        from .routes.uploads import router as upload_router
+        routers.append(upload_router)
+
+        # Audio routes
+        from .routes.audio import router as audio_router
+        routers.append(audio_router)
+
+        # Index management routes
+        from .routes.index import router as index_router
+        routers.append(index_router)
+
         logger.info("All route modules loaded successfully", extra={
             "extra_fields": {
                 "route_count": len(routers),

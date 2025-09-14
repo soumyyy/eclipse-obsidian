@@ -6,15 +6,14 @@ import time
 from datetime import datetime
 
 from ..domain.models import MemoryItem
-from ..infrastructure.database.sqlite_repo import SQLiteMemoryRepository
-from ..core.dependencies import resolve
+from ..core.dependencies import resolve, IMemoryRepository
 
 
 class MemoryService:
     """Service for handling memory-related business logic"""
 
     def __init__(self):
-        self.memory_repo: SQLiteMemoryRepository = resolve(SQLiteMemoryRepository)
+        self.memory_repo: IMemoryRepository = resolve(IMemoryRepository)
 
     async def add_memory(
         self,

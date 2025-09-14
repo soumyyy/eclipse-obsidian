@@ -186,3 +186,14 @@ def get_api_config() -> APIConfig:
 def get_memory_config() -> MemoryConfig:
     """Get memory configuration."""
     return settings.memory
+
+
+# Legacy constants for backward compatibility
+DATA_DIR = "./data"
+INDEX_FAISS = f"{DATA_DIR}/index.faiss"
+DOCS_PKL = f"{DATA_DIR}/docs.pkl"
+
+# Memory limits (legacy)
+MEMORY_WARNING_MB = 512
+MEMORY_LIMIT_MB = 1024
+MEMORY_CRITICAL_MB = 1536

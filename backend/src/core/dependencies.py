@@ -227,16 +227,11 @@ def create_service_factory():
     from ..services.session_service import SessionService
 
     # Register service implementations
-    try:
-        register_service(IChatService, ChatService)
-        register_service(IMemoryService, MemoryService)
-        register_service(ITaskService, TaskService)
-        register_service(ISessionService, SessionService)
-        logger.info("Service factory configured successfully")
-    except Exception as e:
-        logger.error(f"Service registration failed: {e}")
-        logger.error(f"Available classes: ChatService={ChatService}, MemoryService={MemoryService}, TaskService={TaskService}, SessionService={SessionService}")
-        raise  # Re-raise the exception to see what's wrong
+    register_service(IChatService, ChatService)
+    register_service(IMemoryService, MemoryService)
+    register_service(ITaskService, TaskService)
+    register_service(ISessionService, SessionService)
+    logger.info("Service factory configured successfully")
 
 
 def create_repository_factory():

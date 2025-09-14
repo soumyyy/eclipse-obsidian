@@ -6,15 +6,14 @@ import uuid
 from datetime import datetime
 
 from ..domain.models import ChatSession, ChatMessage
-from ..infrastructure.cache.redis_repo import RedisSessionRepository
-from ..core.dependencies import resolve
+from ..core.dependencies import resolve, ISessionRepository
 
 
 class SessionService:
     """Service for handling session-related business logic"""
 
     def __init__(self):
-        self.session_repo: RedisSessionRepository = resolve(RedisSessionRepository)
+        self.session_repo: ISessionRepository = resolve(ISessionRepository)
 
     async def create_session(
         self,

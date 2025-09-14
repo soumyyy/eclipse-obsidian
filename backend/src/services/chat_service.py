@@ -7,19 +7,16 @@ import time
 from datetime import datetime
 
 from ..domain.models import ChatMessage, ChatSession
-from ..infrastructure.cache.redis_repo import RedisSessionRepository, RedisCacheRepository
-from ..infrastructure.vector_db.faiss_repo import FAISSSearchRepository
-from ..interfaces.llm_adapter import LLMAdapter
-from ..core.dependencies import resolve
+from ..core.dependencies import resolve, ISessionRepository, ICacheRepository, IVectorRepository, ILLMAdapter
 
 
 class ChatService:
     """Service for handling chat-related business logic"""
 
     def __init__(self):
-        self.session_repo: RedisSessionRepository = resolve(RedisSessionRepository)
-        self.cache_repo: RedisCacheRepository = resolve(RedisCacheRepository)
-        self.vector_repo: FAISSSearchRepository = resolve(FAISSSearchRepository)
+        self.session_repo: ISessionRepository = resolve(ISessionRepository)
+        self.cache_repo: ICacheRepository = resolve(ICacheRepository)
+        self.vector_repo: IVectorRepository = resolve(IVectorRepository)
         self.llm_adapter: ILLMAdapter = resolve(ILLMAdapter)
 
     async def process_chat_request(
