@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   MessageSquare,
   SquarePlus,
@@ -9,7 +9,7 @@ import {
   Sparkles
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { apiSessionsList, apiSessionCreate, apiSessionDelete } from "@/lib/api";
+import { apiSessionsList, apiSessionCreate, apiSessionDelete, apiSessionUpdateTitle } from "@/lib/api";
 import { ChatMessage } from "@/types/chat";
 
 interface ChatSession {
@@ -50,6 +50,13 @@ export default function ChatSidebar({
   // Prefetched chat histories for instant loading
   const [prefetchedHistories, setPrefetchedHistories] = useState<Map<string, ChatMessage[]>>(new Map());
   const [prefetchingSessions, setPrefetchingSessions] = useState<Set<string>>(new Set());
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [menuX, setMenuX] = useState(0);
+  const [menuY, setMenuY] = useState(0);
+  const [menuSession, setMenuSession] = useState<ChatSession | null>(null);
+  const longPressRef = useRef<number | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState<string>("");
 
   // Define fetchSessions before effects to avoid TDZ errors in dependencies
   const fetchSessions = useCallback(async (backgroundSync = false) => {
@@ -137,6 +144,13 @@ export default function ChatSidebar({
       setTimeout(() => prefetchSessionHistory(session.id), Math.random() * 1000);
     });
   }, [isOpen, sessions, currentSessionId, prefetchSessionHistory]);
+
+  // Dismiss context menu on outside click
+  useEffect(() => {
+    const onClick = () => setMenuVisible(false);
+    if (menuVisible) window.addEventListener('click', onClick);
+    return () => window.removeEventListener('click', onClick);
+  }, [menuVisible]);
 
   // Set client flag on mount to prevent hydration mismatch
   useEffect(() => {
@@ -392,7 +406,7 @@ export default function ChatSidebar({
         </div>
 
         {/* New Chat Button - compact primary CTA */}
-        <div className="px-4 sm:px-6 pb-3">
+        <div className="px-4 sm:px-6 mt-2 pb-3">
           <Button
             onClick={createNewSession}
             disabled={isCreating}
@@ -404,10 +418,7 @@ export default function ChatSidebar({
                 Creating...
               </div>
             ) : (
-              <div className="flex items-center justify-center gap-2">
-                <SquarePlus className="h-5 w-5" />
-                <span>New Chat</span>
-              </div>
+              <span>New Chat</span>
             )}
           </Button>
         </div>
@@ -459,13 +470,13 @@ export default function ChatSidebar({
               </div>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {sessions.map((session) => (
                 <div
                   key={session.id}
-                  className={`group relative flex items-center gap-3 p-3 sm:p-4 rounded-2xl cursor-pointer transition-all duration-300 hover:scale-[1.02] ${
+                  className={`group relative flex items-center gap-2.5 p-2.5 rounded-xl cursor-pointer transition-colors ${
                     currentSessionId === session.id
-                      ? 'bg-white/10 text-white border border-white/20 shadow-lg'
+                      ? 'bg-white/10 text-white border border-white/15'
                       : 'hover:bg-white/5 text-white/80 hover:text-white border border-transparent hover:border-white/10'
                   }`}
                   onClick={() => {
@@ -477,6 +488,25 @@ export default function ChatSidebar({
                       onSessionSelect(session.id);
                     }
                     onClose();
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenuSession(session);
+                    setMenuX(e.clientX);
+                    setMenuY(e.clientY);
+                    setMenuVisible(true);
+                  }}
+                  onTouchStart={() => {
+                    if (longPressRef.current) window.clearTimeout(longPressRef.current);
+                    longPressRef.current = window.setTimeout(() => {
+                      setMenuSession(session);
+                      setMenuX((typeof window !== 'undefined') ? Math.floor(window.innerWidth * 0.5) : 100);
+                      setMenuY(180);
+                      setMenuVisible(true);
+                    }, 600);
+                  }}
+                  onTouchEnd={() => {
+                    if (longPressRef.current) window.clearTimeout(longPressRef.current);
                   }}
                 >
                   <div className={`p-2 rounded-xl transition-colors relative ${
@@ -497,35 +527,12 @@ export default function ChatSidebar({
                   </div>
                   
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center justify-between mb-0.5">
                       <h3 className="font-medium text-sm truncate">
                         {session.title && session.title.trim() !== '' 
                           ? session.title 
                           : truncateMessage(session.last_message || 'New Chat', 40)}
                       </h3>
-                      <div className="flex flex-col items-end">
-                        <span 
-                          className="text-xs text-white/50 cursor-help"
-                          title={`Created: ${new Date(session.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`}
-                        >
-                          {formatDate(session.created_at)}
-                        </span>
-                        {/* Show exact date for older chats */}
-                        {(() => {
-                          const date = new Date(session.created_at);
-                          const now = new Date();
-                          const diffTime = now.getTime() - date.getTime();
-                          const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-                          if (diffDays > 7) {
-                            return (
-                              <span className="text-xs text-white/30">
-                                {date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
-                              </span>
-                            );
-                          }
-                          return null;
-                        })()}
-                      </div>
                     </div>
                     
                     {session.last_message && (
@@ -563,12 +570,68 @@ export default function ChatSidebar({
           )}
         </div>
 
+        {/* Context menu */}
+        {menuVisible && menuSession && (
+          <div
+            className="fixed z-50 bg-black/95 border border-white/15 rounded-xl shadow-xl p-2 w-56 text-sm"
+            style={{ left: Math.min(menuX, (typeof window !== 'undefined' ? window.innerWidth - 230 : menuX)), top: menuY }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-2 py-1 text-white/60">
+              {new Date(menuSession.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+            </div>
+            <div className="h-px bg-white/10 my-1" />
+            {renamingId === menuSession.id ? (
+              <div className="flex items-center gap-1 px-2 py-1">
+                <input
+                  value={renameValue}
+                  onChange={(e) => setRenameValue(e.target.value)}
+                  className="flex-1 bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-white placeholder-white/40 outline-none"
+                  placeholder="Rename chat"
+                  autoFocus
+                />
+                <button
+                  className="px-2 py-1 bg-white/15 hover:bg-white/25 rounded-lg text-white"
+                  onClick={async () => {
+                    try {
+                      await apiSessionUpdateTitle(menuSession.id, renameValue, 'soumya');
+                      setSessions(prev => prev.map(s => s.id === menuSession.id ? { ...s, title: renameValue } : s));
+                    } catch (e) { console.error(e); }
+                    setRenamingId(null);
+                    setMenuVisible(false);
+                  }}
+                >Save</button>
+              </div>
+            ) : (
+              <>
+                <button
+                  className="w-full text-left px-2 py-1 rounded-lg hover:bg-white/10 text-white"
+                  onClick={() => {
+                    setRenamingId(menuSession.id);
+                    setRenameValue(menuSession.title || '');
+                  }}
+                >Rename</button>
+                <button
+                  className="w-full text-left px-2 py-1 rounded-lg hover:bg-white/10 text-red-400"
+                  onClick={async () => {
+                    try {
+                      await apiSessionDelete(menuSession.id);
+                      setSessions(prev => prev.filter(s => s.id !== menuSession.id));
+                    } catch (e) { console.error(e); }
+                    setMenuVisible(false);
+                  }}
+                >Delete</button>
+              </>
+            )}
+          </div>
+        )}
+
         {/* Footer with minimal branding */}
         <div className="flex-shrink-0 border-t border-white/10 p-4 sm:p-6 bg-white/5 rounded-b-none sm:rounded-b-3xl">
           <div className="flex items-center justify-center gap-2 text-sm text-white/50">
             <Sparkles className="h-4 w-4 text-white/40" />
-            <span className="font-medium">Eclipse AI</span>
-            <span className="text-xs text-white/40">Assistant</span>
+            <span className="font-medium">Eclipse</span>
+            <span className="text-xs text-white/40">Made of, by, to serve soumya</span>
           </div>
         </div>
       </div>

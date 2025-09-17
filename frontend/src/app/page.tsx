@@ -362,6 +362,41 @@ export default function Home() {
     return () => window.removeEventListener('keydown', onKey);
   }, [recording, showTasks, createNewChatSession, startRecording, stopRecording]);
 
+  // Edge swipe to open sidebar on mobile
+  useEffect(() => {
+    let startX = 0;
+    let startY = 0;
+    let tracking = false;
+    const onTouchStart = (e: TouchEvent) => {
+      if (window.innerWidth >= 640) return; // mobile only
+      const t = e.touches[0];
+      if (t.clientX < 20) {
+        startX = t.clientX;
+        startY = t.clientY;
+        tracking = true;
+      }
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!tracking) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = Math.abs(t.clientY - startY);
+      if (dx > 40 && dy < 60) {
+        setChatSidebarOpen(true);
+        tracking = false;
+      }
+    };
+    const onTouchEnd = () => { tracking = false; };
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+    };
+  }, []);
+
   const [isSendingMessage, setIsSendingMessage] = useState(false);
 
   const sendMessage = async (userMessage: string) => {
