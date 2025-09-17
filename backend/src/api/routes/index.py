@@ -7,10 +7,12 @@ Handles FAISS index upload and extraction operations.
 import os
 import zipfile
 import shutil
+from pathlib import Path
 from typing import List
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File
 
 from ...core.auth import require_api_key
+from ...core.config import settings
 
 router = APIRouter(prefix="", tags=["index"])
 
@@ -22,8 +24,8 @@ async def upload_faiss_index(
 ):
     """Upload FAISS index files to the server."""
     try:
-        # Ensure data directory exists
-        data_dir = "/app/data"
+        # Ensure data directory exists (align with FAISS repo expectation)
+        data_dir = str(settings.data_dir)
         os.makedirs(data_dir, exist_ok=True)
 
         uploaded_files = []
@@ -62,7 +64,7 @@ async def upload_faiss_index(
 async def extract_faiss_index(api_key: str = Depends(require_api_key)):
     """Extract the uploaded data.zip file to /app/data/."""
     try:
-        data_dir = "/app/data"
+        data_dir = str(settings.data_dir)
         zip_path = os.path.join(data_dir, "data.zip")
 
         if not os.path.exists(zip_path):

@@ -143,15 +143,50 @@ class ChatService:
         return []
 
     async def _get_rag_context(self, message: str, user_id: str) -> str:
-        """Get relevant context from RAG system"""
+        """Get relevant context from RAG system.
+
+        Fallback implementation: if the vector repository exposes a docs list,
+        perform a simple keyword match over doc texts to approximate relevance.
+        This avoids dependency on embeddings until the vector pipeline is wired.
+        """
         try:
-            # For now, RAG is not fully implemented due to missing embedding service
-            # TODO: Implement proper text-to-vector conversion and RAG search
-            print("RAG context retrieval skipped - not yet implemented")
-            return ""
+            vector_repo = self.vector_repo
+            # Ensure FAISS repo is initialized (loads index.faiss + docs.pkl)
+            try:
+                await vector_repo.get_stats()  # triggers lazy init
+            except Exception:
+                pass
+            docs = getattr(vector_repo, 'docs', None)
+            if not docs:
+                return ""
+
+            q = message.lower()
+            tokens = [t for t in q.split() if len(t) > 2]
+            if not tokens:
+                return ""
+
+            def score(doc: dict) -> int:
+                text = (doc.get('text') or '').lower()
+                s = 0
+                for t in tokens:
+                    if t in text:
+                        s += text.count(t)
+                return s
+
+            ranked = sorted(docs, key=score, reverse=True)[:3]
+            parts = []
+            for d in ranked:
+                if score(d) <= 0:
+                    continue
+                text = (d.get('text') or '').strip()
+                path = d.get('relpath') or d.get('path') or d.get('id') or 'source'
+                snippet = text[:500].replace('\n', ' ').strip()
+                parts.append(f"- {path}: {snippet}")
+
+            return "\n".join(parts)
         except Exception as e:
             print(f"RAG context retrieval failed: {e}")
-        return ""
+            return ""
 
     async def _get_memory_context(self, user_id: str, message: str) -> str:
         """Get relevant memories for the message"""
@@ -197,10 +232,30 @@ Guidelines:
         return base_prompt
 
     def _extract_sources_from_context(self, context: str) -> List[Dict]:
-        """Extract source information from context"""
-        sources = []
-        if context:
-            # Simple source extraction - can be enhanced
+        """Extract source information from the generated RAG context text."""
+        sources: List[Dict] = []
+        if not context:
+            return sources
+
+        # Parse bullet lines of the form "- path: snippet"
+        for line in context.splitlines():
+            line = line.strip()
+            if not line.startswith("- "):
+                continue
+            try:
+                body = line[2:]
+                if ":" in body:
+                    path, snippet = body.split(":", 1)
+                    sources.append({
+                        "type": "file",
+                        "path": path.strip(),
+                        "preview": snippet.strip()[:200]
+                    })
+            except Exception:
+                continue
+
+        # Fallback: include raw chunk if nothing parsed
+        if not sources:
             sources.append({
                 "type": "context",
                 "content": context[:200] + "..." if len(context) > 200 else context

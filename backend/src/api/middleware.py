@@ -89,6 +89,10 @@ async def authentication_middleware(request: Request, call_next):
     if any(request.url.path.startswith(path) for path in public_paths):
         return await call_next(request)
 
+    # Allow CORS preflight without auth
+    if request.method.upper() == "OPTIONS":
+        return await call_next(request)
+
     # Check for API key in headers
     api_key = request.headers.get("X-API-Key") or request.headers.get("Authorization")
 

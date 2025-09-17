@@ -152,6 +152,15 @@ async def admin_stats():
         except Exception:
             pass
 
+        # Add vector index stats if available
+        try:
+            from ...core.dependencies import IVectorRepository
+            vector_repo: IVectorRepository = resolve(IVectorRepository)
+            vector_stats = await vector_repo.get_stats()
+            stats["vector_index"] = vector_stats
+        except Exception:
+            pass
+
         return stats
 
     except Exception as e:
