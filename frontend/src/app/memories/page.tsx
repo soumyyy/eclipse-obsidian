@@ -152,23 +152,21 @@ export default function MemoriesPage() {
   };
 
   return (
-    <div className="min-h-screen bg-black text-white p-6">
-      <div className="max-w-7xl mx-auto">
+    <div className="min-h-screen bg-black text-white p-4 sm:p-6">
+      <div className="max-w-5xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 mb-6 sm:mb-8">
           <div>
-            <h1 className="text-3xl font-bold text-white">
-              Memory & Sessions
-            </h1>
-            <p className="text-gray-400 mt-2">Manage your AI assistant&apos;s knowledge and chat sessions</p>
+            <h1 className="text-2xl sm:text-3xl font-semibold text-white">Memories</h1>
+            <p className="text-white/50 text-xs sm:text-sm mt-1">Manage your assistant&apos;s knowledge base</p>
           </div>
           
           {/* Memory Maintenance Button */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <Button
               onClick={runMemoryMaintenance}
               disabled={isMaintenanceRunning}
-              className="bg-gray-800 hover:bg-gray-700 text-white px-6 py-2 rounded-lg transition-colors border border-gray-600"
+              className="bg-white/10 hover:bg白/20 text-white px-4 py-2 rounded-xl transition-colors border border-white/20"
             >
               {isMaintenanceRunning ? (
                 <>
@@ -177,17 +175,18 @@ export default function MemoriesPage() {
                 </>
               ) : (
                 <>
-                  Memory Maintenance
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Maintain
                 </>
               )}
             </Button>
             
             {maintenanceStats && (
-              <div className="bg-gray-800 rounded-lg p-3 border border-gray-600">
-                <div className="text-xs text-gray-300 mb-1">Last Maintenance</div>
-                <div className="text-sm">
-                  <span className="text-green-400">{maintenanceStats.consolidations}</span> merged,{" "}
-                  <span className="text-gray-400">{maintenanceStats.enhancements}</span> enhanced
+              <div className="bg-white/5 rounded-xl p-3 border border-white/10">
+                <div className="text-xs text-white/60 mb-1">Last Maintenance</div>
+                <div className="text-sm text-white/80">
+                  <span className="text-green-400">{maintenanceStats.consolidations}</span> merged · {" "}
+                  <span className="text-white/60">{maintenanceStats.enhancements}</span> enhanced
                 </div>
               </div>
             )}
@@ -196,39 +195,39 @@ export default function MemoriesPage() {
 
         {/* Memories Content */}
         <div className="w-full">
-          <div className="bg-black border border-black rounded-lg p-4">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-medium text-white">
+          <div className="bg-black border border-white/10 rounded-2xl p-2 sm:p-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+              <h2 className="text-base sm:text-lg font-medium text-white">
                 Memories ({filteredMemories.length})
               </h2>
-              <div className="relative">
+              <div className="relative w-full sm:w-64">
                 <Input
                   placeholder="Search memories..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="bg-gray-900 border-gray-700 text-white placeholder-gray-400 focus:border-gray-600 focus:ring-gray-600/20"
+                  className="h-9 bg-white/5 border-white/10 text-white placeholder-white/40 focus:border-white/20 focus:ring-white/10 rounded-lg"
                 />
               </div>
             </div>
             
             {filteredMemories.length === 0 ? (
-              <div className="text-center py-12 text-gray-400">
-                <p className="text-lg font-medium">No memories found</p>
-                <p className="text-sm">Try adjusting your search or create new memories through chat</p>
+              <div className="text-center py-8 text-gray-400">
+                <p className="text-sm font-medium">No memories found</p>
+                <p className="text-xs">Try adjusting your search or create new memories through chat</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
                 {filteredMemories.map((memory) => (
                   <div
                     key={memory.id}
-                    className="bg-black border border-gray-800 rounded p-3 hover:bg-gray-900 transition-all duration-200"
+                    className="group bg-white/5 border border-white/10 rounded-xl p-2 sm:p-3 hover:bg-white/10 transition-colors"
                   >
                     {editingId === memory.id ? (
-                      <div className="space-y-3">
+                      <div className="space-y-2">
                         <textarea
                           value={editContent}
                           onChange={(e) => setEditContent(e.target.value)}
-                          className="w-full bg-gray-900 border border-gray-700 rounded p-3 text-white placeholder-gray-400 focus:border-gray-600 focus:ring-gray-600/20 resize-none"
+                          className="w-full bg-black/40 border border-white/10 rounded-xl p-2.5 text-white placeholder-white/40 focus:border-white/20 focus:ring-white/10 resize-none"
                           rows={3}
                         />
                         <div className="flex items-center gap-2">
@@ -237,7 +236,7 @@ export default function MemoriesPage() {
                               saveMemory(memory.id, editContent);
                             }}
                             size="sm"
-                            className="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded transition-colors"
+                            className="bg-white/15 hover:bg-white/25 text-white px-2.5 py-1.5 rounded-xl transition-colors"
                           >
                             <Save className="w-4 h-4 mr-2" />
                             Save
@@ -249,7 +248,7 @@ export default function MemoriesPage() {
                             }}
                             size="sm"
                             variant="ghost"
-                            className="text-gray-400 hover:text-white hover:bg-gray-800 px-3 py-1.5 rounded transition-colors"
+                            className="text-white/60 hover:text-white hover:bg-white/10 px-2.5 py-1.5 rounded-xl transition-colors"
                           >
                             <X className="w-4 h-4 mr-2" />
                             Cancel
@@ -258,55 +257,38 @@ export default function MemoriesPage() {
                       </div>
                     ) : (
                       <div>
-                        <div className="flex items-start justify-between mb-2">
-                          <div className="flex items-center gap-2">
-                            <Badge className={getPriorityColor(memory.priority || 0)}>
-                              {memory.type || 'unknown'}
-                            </Badge>
-                          </div>
-                          
-                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <Button
+                        <div className="flex items-start justify-between mb-1.5">
+                          <Badge className={getPriorityColor(memory.priority || 0)}>
+                            {memory.type || 'unknown'}
+                          </Badge>
+                          <div className="flex items-center gap-0.5">
+                            <button
                               onClick={() => {
                                 setEditingId(memory.id);
                                 setEditContent(memory.content || '');
                               }}
-                              size="sm"
-                              variant="ghost"
-                              className="text-gray-400 hover:text-white hover:bg-gray-800 p-1 rounded transition-colors"
+                              className="p-0.5 text-white/60 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+                              aria-label="Edit"
                             >
                               <Edit className="w-4 h-4" />
-                            </Button>
+                            </button>
+                            <button
+                              onClick={() => {
+                                if (confirm('Delete this memory?')) deleteMemory(memory.id);
+                              }}
+                              className="p-0.5 text-red-400/80 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+                              aria-label="Delete"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
                         </div>
                         
-                        <p className="text-white leading-relaxed">{memory.content || 'No content'}</p>
+                        <p className="text-white/90 leading-relaxed text-sm">{memory.content || 'No content'}</p>
                         
-                        <div className="flex items-center justify-between mt-3">
-                          <span className="text-xs text-gray-500">
-                            {memory.created_at ? new Date(memory.created_at).toLocaleDateString() : 'Unknown date'}
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <button
-                              onClick={() => {
-                                setEditingId(memory.id);
-                                setEditContent(memory.content || '');
-                              }}
-                              className="p-1 text-gray-400 hover:text-white hover:bg-gray-700 rounded transition-colors"
-                            >
-                              <Edit className="w-3 h-3" />
-                            </button>
-                            <button
-                              onClick={() => {
-                                if (confirm('Are you sure you want to delete this memory?')) {
-                                  deleteMemory(memory.id);
-                                }
-                              }}
-                              className="p-1 text-gray-400 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          </div>
+                        <div className="mt-2 flex items-center justify-between">
+                          <span className="text-[11px] text-white/40">{memory.created_at || 'Unknown date'}</span>
+                          <span className="text-[11px] text-white/40">conf {Math.round((memory.confidence ?? 0) * 100)}%</span>
                         </div>
                       </div>
                     )}
@@ -320,5 +302,3 @@ export default function MemoriesPage() {
     </div>
   );
 }
-
-

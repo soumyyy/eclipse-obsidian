@@ -64,7 +64,7 @@ async def get_memories(
                 "confidence": memory.confidence,
                 "ttl_days": memory.ttl_days,
                 "due_text": memory.due_text,
-                "due_ts": memory.due_ts.isoformat() if memory.due_ts else None,
+                "due_ts": ((memory.due_ts + ist_offset).date().isoformat() if memory.due_ts else None),
                 "canonical_key": memory.canonical_key,
                 "source": memory.source,
                 "tags": memory.tags or [],
