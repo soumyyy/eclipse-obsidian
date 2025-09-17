@@ -133,7 +133,6 @@ class ChatService:
         })
         yield "event: final\n"
         yield f"data: {payload}\n\n"
-        yield "data: [DONE]\n\n"
 
         # Note: We can't save to session during streaming as we don't have the full response yet
         # This would need to be handled by the caller

@@ -61,13 +61,23 @@ async def get_tasks(
         # Convert to dict format for API response
         task_list = []
         for task in tasks:
+            # Normalize due_ts to ISO if possible
+            due_val = None
+            if getattr(task, 'due_ts', None):
+                if hasattr(task.due_ts, 'isoformat'):
+                    due_val = task.due_ts.isoformat()
+                else:
+                    try:
+                        due_val = datetime.fromtimestamp(int(task.due_ts)).isoformat()
+                    except Exception:
+                        due_val = None
             task_list.append({
                 "id": task.id,
                 "user_id": task.user_id,
                 "content": task.content,
-                "status": task.status.value if hasattr(task, 'status') else task.status,
+                "status": task.status.value if isinstance(task.status, TaskStatus) else task.status,
                 "priority": task.priority,
-                "due_ts": task.due_ts.isoformat() if task.due_ts else None,
+                "due_ts": due_val,
                 "completed_at": task.completed_at.isoformat() if task.completed_at else None,
                 "source_message": task.source_message,
                 "created_at": task.created_at.isoformat(),

@@ -82,9 +82,17 @@ class TaskService:
         limit: int = 100
     ) -> List[TaskItem]:
         """Get tasks with optional filtering"""
+        status_enum: Optional[TaskStatus] = None
+        if status:
+            try:
+                status_enum = TaskStatus(status)
+            except Exception:
+                # tolerate unknown status by not filtering
+                status_enum = None
+
         return await self.task_repo.get_tasks(
             user_id=user_id,
-            status=status,
+            status=status_enum,
             limit=limit
         )
 

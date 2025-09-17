@@ -68,7 +68,7 @@ class SQLiteMemoryRepository(IMemoryRepository):
                     cursor.execute("PRAGMA table_info(memories)")
                     columns = [row[1] for row in cursor.fetchall()]
 
-                    # Add missing columns if needed
+                    # Add missing columns if needed (support legacy schemas)
                     missing_columns = []
                     if 'priority' not in columns:
                         missing_columns.append("priority INTEGER DEFAULT 2")
@@ -90,6 +90,9 @@ class SQLiteMemoryRepository(IMemoryRepository):
                         missing_columns.append("created_at INTEGER")
                     if 'updated_at' not in columns:
                         missing_columns.append("updated_at INTEGER")
+
+                    # Legacy columns sometimes named created_ts/updated_ts
+                    # If they don't exist, do nothing (we handle them dynamically on insert)
 
                     for column in missing_columns:
                         try:
@@ -587,12 +590,25 @@ class SQLiteTaskRepository(ITaskRepository):
         try:
             now_ts = int(datetime.utcnow().timestamp())
 
-            query = """
-                INSERT INTO tasks (
-                    user_id, content, status, priority, due_ts,
-                    completed_at, source_message, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """
+            # Detect current table columns to handle legacy schemas
+            columns = self._get_task_columns()
+
+            base_cols = [
+                "user_id", "content", "status", "priority",
+                "due_ts", "completed_at", "source_message",
+                "created_at", "updated_at"
+            ]
+            use_created_ts = "created_ts" in columns
+            use_updated_ts = "updated_ts" in columns
+
+            insert_cols = list(base_cols)
+            if use_created_ts:
+                insert_cols.append("created_ts")
+            if use_updated_ts:
+                insert_cols.append("updated_ts")
+
+            placeholders = ", ".join(["?"] * len(insert_cols))
+            query = f"INSERT INTO tasks ({', '.join(insert_cols)}) VALUES ({placeholders})"
 
             # Convert datetime objects to timestamps
             created_ts = int(task.created_at.timestamp()) if task.created_at else now_ts
@@ -603,7 +619,7 @@ class SQLiteTaskRepository(ITaskRepository):
             params = [
                 task.user_id,
                 task.content,
-                task.status.value,
+                task.status.value if hasattr(task.status, 'value') else str(task.status),
                 task.priority,
                 due_ts,
                 completed_ts,
@@ -611,6 +627,10 @@ class SQLiteTaskRepository(ITaskRepository):
                 created_ts,
                 updated_ts
             ]
+            if use_created_ts:
+                params.append(created_ts)
+            if use_updated_ts:
+                params.append(updated_ts)
 
             loop = asyncio.get_event_loop()
             task_id = await loop.run_in_executor(
@@ -651,9 +671,16 @@ class SQLiteTaskRepository(ITaskRepository):
             if not set_parts:
                 return False
 
-            # Add updated_at timestamp
+            # Add updated_at (and updated_ts if present) timestamp
+            now_ts = int(datetime.utcnow().timestamp())
             set_parts.append("updated_at = ?")
-            params.append(int(datetime.utcnow().timestamp()))
+            params.append(now_ts)
+
+            # Legacy updated_ts support
+            columns = self._get_task_columns()
+            if "updated_ts" in columns:
+                set_parts.append("updated_ts = ?")
+                params.append(now_ts)
 
             query = f"""
                 UPDATE tasks
@@ -686,13 +713,22 @@ class SQLiteTaskRepository(ITaskRepository):
         try:
             now_ts = int(datetime.utcnow().timestamp())
 
-            query = """
-                UPDATE tasks
-                SET status = ?, completed_at = ?, updated_at = ?
-                WHERE id = ? AND user_id = ?
-            """
-
-            params = [TaskStatus.COMPLETED.value, now_ts, now_ts, task_id, user_id]
+            # Support legacy updated_ts column
+            columns = self._get_task_columns()
+            if "updated_ts" in columns:
+                query = """
+                    UPDATE tasks
+                    SET status = ?, completed_at = ?, updated_at = ?, updated_ts = ?
+                    WHERE id = ? AND user_id = ?
+                """
+                params = [TaskStatus.COMPLETED.value, now_ts, now_ts, now_ts, task_id, user_id]
+            else:
+                query = """
+                    UPDATE tasks
+                    SET status = ?, completed_at = ?, updated_at = ?
+                    WHERE id = ? AND user_id = ?
+                """
+                params = [TaskStatus.COMPLETED.value, now_ts, now_ts, task_id, user_id]
 
             loop = asyncio.get_event_loop()
             result = await loop.run_in_executor(
@@ -758,3 +794,10 @@ class SQLiteTaskRepository(ITaskRepository):
             cursor.execute(query, params)
             conn.commit()
             return cursor.rowcount
+
+    def _get_task_columns(self) -> list[str]:
+        """Return the list of columns for the tasks table."""
+        with sqlite3.connect(self.db_path) as conn:
+            cursor = conn.cursor()
+            cursor.execute("PRAGMA table_info(tasks)")
+            return [row[1] for row in cursor.fetchall()]
