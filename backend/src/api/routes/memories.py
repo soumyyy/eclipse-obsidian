@@ -4,16 +4,23 @@ Memory management routes for Eclipse Backend
 Handles memory creation, retrieval, updates, and search operations.
 """
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Body
 from typing import Optional, List, Dict, Any
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ...core.dependencies import resolve, IMemoryService
 from ...services.memory_service import MemoryService
 from ...domain.models import MemoryItem, MemoryType
 from ...core.config import settings
+from pydantic import BaseModel
 
 router = APIRouter(prefix="", tags=["memories"])
+
+
+class MemoryUpdateRequest(BaseModel):
+    user_id: str = "soumya"
+    content: Optional[str] = None
+    tags: Optional[List[str]] | Optional[str] = None
 
 
 @router.get("/memories")
@@ -44,6 +51,10 @@ async def get_memories(
         # Convert to dict format for API response
         memory_list = []
         for memory in memories:
+            # Convert timestamps to IST date-only (UTC+5:30)
+            ist_offset = timedelta(hours=5, minutes=30)
+            created_date = (memory.created_at + ist_offset).date().isoformat() if memory.created_at else None
+            updated_date = (memory.updated_at + ist_offset).date().isoformat() if memory.updated_at else None
             memory_list.append({
                 "id": memory.id,
                 "user_id": memory.user_id,
@@ -57,8 +68,9 @@ async def get_memories(
                 "canonical_key": memory.canonical_key,
                 "source": memory.source,
                 "tags": memory.tags or [],
-                "created_at": memory.created_at.isoformat(),
-                "updated_at": memory.updated_at.isoformat()
+                # Return date-only in IST; no time component
+                "created_at": created_date,
+                "updated_at": updated_date
             })
 
         return {"items": memory_list, "memories": memory_list, "count": len(memory_list)}
@@ -143,23 +155,23 @@ async def search_memories(
 @router.post("/memories/{memory_id}")
 async def update_memory(
     memory_id: int,
-    content: Optional[str] = None,
-    tags: Optional[str] = None,
-    user_id: str = "soumya"
+    body: MemoryUpdateRequest = Body(...)
 ):
     """Update an existing memory."""
     memory_service: IMemoryService = resolve(IMemoryService)
 
     try:
-        # Parse tags if provided
-        tag_list = None
-        if tags:
-            tag_list = [tag.strip() for tag in tags.split(",")]
+        # Parse tags if provided (accept list or comma-separated string)
+        tag_list: Optional[List[str]] = None
+        if isinstance(body.tags, list):
+            tag_list = body.tags
+        elif isinstance(body.tags, str) and body.tags.strip():
+            tag_list = [tag.strip() for tag in body.tags.split(",")]
 
         success = await memory_service.update_memory(
             memory_id=memory_id,
-            user_id=user_id,
-            content=content,
+            user_id=body.user_id,
+            content=body.content,
             tags=tag_list
         )
 

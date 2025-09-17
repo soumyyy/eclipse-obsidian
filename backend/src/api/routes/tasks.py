@@ -62,15 +62,8 @@ async def get_tasks(
         task_list = []
         for task in tasks:
             # due_ts as epoch seconds for frontend rendering
+            # Not exposing due date/time in response per request
             due_epoch = None
-            if getattr(task, 'due_ts', None):
-                try:
-                    if hasattr(task.due_ts, 'timestamp'):
-                        due_epoch = int(task.due_ts.timestamp())
-                    else:
-                        due_epoch = int(task.due_ts)
-                except Exception:
-                    due_epoch = None
 
             created_ts = None
             try:
@@ -84,12 +77,13 @@ async def get_tasks(
                 "content": task.content,
                 "status": task.status.value if isinstance(task.status, TaskStatus) else task.status,
                 "priority": task.priority,
-                "due_ts": due_epoch,
+                # hidden from UI: due_ts
                 "created_ts": created_ts,
-                "completed_at": task.completed_at.isoformat() if task.completed_at else None,
-                "source_message": task.source_message,
-                "created_at": task.created_at.isoformat(),
-                "updated_at": task.updated_at.isoformat()
+                # hide backend timestamps and completion time in response
+                # "completed_at": None,
+                # "created_at": None,
+                # "updated_at": None,
+                "source_message": task.source_message
             })
 
         return {"ok": True, "tasks": task_list}

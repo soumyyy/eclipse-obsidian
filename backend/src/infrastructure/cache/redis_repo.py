@@ -114,19 +114,29 @@ class RedisSessionRepository(ISessionRepository):
             )
 
             sessions = []
-            for session_id_bytes in session_ids:
-                session_id = session_id_bytes.decode() if isinstance(session_id_bytes, bytes) else session_id_bytes
+            # Build keys and fetch in one round-trip using MGET for efficiency
+            session_ids_list = [sid.decode() if isinstance(sid, bytes) else sid for sid in session_ids]
+            keys = [f"eclipse:session:{sid}" for sid in session_ids_list]
 
-                # Get session data
-                session_data = await loop.run_in_executor(
+            if keys:
+                values = await loop.run_in_executor(
                     None,
-                    self._get_session_data_sync,
-                    session_id
+                    self.redis_client.mget,
+                    keys
                 )
+                for raw in values:
+                    if not raw:
+                        continue
+                    try:
+                        data = orjson.loads(raw)
+                        # Sanity check user ownership
+                        if data.get("user_id") == user_id:
+                            sessions.append(self._session_to_model(data))
+                    except Exception:
+                        continue
 
-                if session_data:
-                    sessions.append(self._session_to_model(session_data))
-
+            # Sort sessions by updated_at desc for consistent UI ordering
+            sessions.sort(key=lambda s: s.updated_at, reverse=True)
             return sessions
 
         except Exception as e:
@@ -166,7 +176,7 @@ class RedisSessionRepository(ISessionRepository):
                 lambda: self.redis_client.set(
                     session_key,
                     orjson.dumps(session_data).decode(),
-                    ex=settings.database.session_ttl_seconds
+                    ex=settings.database.chat_history_ttl_seconds
                 )
             )
 
@@ -220,7 +230,7 @@ class RedisSessionRepository(ISessionRepository):
                 lambda: self.redis_client.set(
                     session_key,
                     orjson.dumps(session_data).decode(),
-                    ex=settings.database.session_ttl_seconds
+                    ex=settings.database.chat_history_ttl_seconds
                 )
             )
 
@@ -366,7 +376,7 @@ class RedisSessionRepository(ISessionRepository):
                 lambda: self.redis_client.set(
                     session_key,
                     orjson.dumps(session_data).decode(),
-                    ex=settings.database.session_ttl_seconds
+                    ex=settings.database.chat_history_ttl_seconds
                 )
             )
 

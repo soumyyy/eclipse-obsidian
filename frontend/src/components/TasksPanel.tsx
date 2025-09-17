@@ -29,11 +29,13 @@ export default function TasksPanel({ isOpen, onClose }: TasksPanelProps) {
     }
   }, [isOpen]);
 
+  const sortTasks = (arr: Task[]) => [...arr].sort((a, b) => (b.created_ts ?? 0) - (a.created_ts ?? 0));
+
   const loadTasks = async () => {
     setIsLoading(true);
     try {
       const data = await apiTasksList("soumya");
-      if (data.ok) setTasks(data.tasks || []);
+      if (data.ok) setTasks(sortTasks(data.tasks || []));
     } catch (error) {
       console.error("Error loading tasks:", error);
     } finally {
@@ -57,7 +59,8 @@ export default function TasksPanel({ isOpen, onClose }: TasksPanelProps) {
       await apiTaskComplete(taskId, "soumya");
       const taskToComplete = tasks.find(t => t.id === taskId);
       if (taskToComplete) {
-        setCompletedTasks(prev => [...prev, taskToComplete]);
+        // Place newest completed at the top
+        setCompletedTasks(prev => [taskToComplete, ...prev]);
         setTasks(prev => prev.filter(t => t.id !== taskId));
       }
     } catch (error) {
@@ -106,85 +109,90 @@ export default function TasksPanel({ isOpen, onClose }: TasksPanelProps) {
           </div>
         </div>
 
-        {/* Tasks List */}
+        {/* Tasks List and Completed inside a single scroll area */}
         <div className="flex-1 overflow-y-auto p-3 sm:p-4 scrollbar" style={{ maxHeight: 'calc(80vh - 120px)' }}>
           {isLoading ? (
             <div className="text-center py-8">
               <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin mx-auto mb-3"></div>
               <p className="text-white/60 text-sm">Loading tasks...</p>
             </div>
-          ) : tasks.length === 0 ? (
-            <div className="text-center py-8">
-              <p className="text-white/60 text-sm">No tasks yet. Add one above!</p>
-              {/* Test content for scrollbar visibility */}
-              <div className="mt-8 space-y-2">
-                {Array.from({ length: 15 }, (_, i) => (
-                  <div key={i} className="flex items-center gap-3 p-3 bg-white/5 border border-white/10 rounded-lg">
-                    <div className="w-5 h-5 rounded-full border-2 border-white/30 flex items-center justify-center">
-                      <span className="text-xs text-white/60">○</span>
-                    </div>
-                    <div className="flex-1">
-                      <p className="text-sm text-white/90">Test Task {i + 1}</p>
-                      <p className="text-xs text-white/50">This is test content to check scrollbar visibility</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
           ) : (
-            <div className="space-y-2">
-              {tasks.map((task) => (
-                <div
-                  key={task.id}
-                  className="flex items-center gap-3 p-3 sm:p-4 bg-white/5 border border-white/10 rounded-lg hover:bg-white/10 transition-colors"
-                >
-                  <button
-                    onClick={() => completeTask(task.id)}
-                    className="w-5 h-5 sm:w-6 sm:h-6 rounded-full border-2 border-white/30 hover:border-white/50 transition-colors flex items-center justify-center"
-                  >
-                    <Check size={12} className="sm:w-4 sm:h-4 text-white/60" />
-                  </button>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm sm:text-base text-white/90 break-words">{task.content}</p>
-                    {task.due_ts && (
-                      <p className="text-xs text-white/50 mt-1">
-                        Due: {new Date(task.due_ts * 1000).toLocaleDateString()}
-                      </p>
-                    )}
+            <div className="space-y-4">
+              {/* Open Tasks */}
+              {tasks.length === 0 ? (
+                <div className="text-center py-8">
+                  <p className="text-white/60 text-sm">No tasks yet. Add one above!</p>
+                  {/* Test content for scrollbar visibility */}
+                  <div className="mt-8 space-y-2">
+                    {Array.from({ length: 15 }, (_, i) => (
+                      <div key={i} className="flex items-center gap-3 p-3 bg-white/5 border border-white/10 rounded-lg">
+                        <div className="w-5 h-5 rounded-full border-2 border-white/30 flex items-center justify-center">
+                          <span className="text-xs text-white/60">○</span>
+                        </div>
+                        <div className="flex-1">
+                          <p className="text-sm text-white/90">Test Task {i + 1}</p>
+                          <p className="text-xs text-white/50">This is test content to check scrollbar visibility</p>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-              ))}
+              ) : (
+                <div className="space-y-2">
+                  {tasks.map((task) => (
+                    <div
+                      key={task.id}
+                      className="flex items-center gap-3 p-3 sm:p-4 bg-white/5 border border-white/10 rounded-lg hover:bg-white/10 transition-colors"
+                    >
+                      <button
+                        onClick={() => completeTask(task.id)}
+                        className="w-5 h-5 sm:w-6 sm:h-6 rounded-full border-2 border-white/30 hover:border-white/50 transition-colors flex items-center justify-center"
+                      >
+                        <Check size={12} className="sm:w-4 sm:h-4 text-white/60" />
+                      </button>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm sm:text-base text-white/90 break-words">{task.content}</p>
+                        {task.due_ts && (
+                          <p className="text-xs text-white/50 mt-1">
+                            Due: {new Date(task.due_ts * 1000).toLocaleDateString()}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Completed Tasks moved inside scroll area */}
+              {completedTasks.length > 0 && (
+                <div className="border-t border-white/20 pt-3 sm:pt-4">
+                  <h3 className="text-sm sm:text-base font-medium text-white/70 mb-3">Completed ({completedTasks.length})</h3>
+                  <div className="space-y-2">
+                    {completedTasks.map((task) => (
+                      <div
+                        key={task.id}
+                        className="flex items-center gap-3 p-2 sm:p-3 bg-white/5 border border-white/10 rounded-lg opacity-60"
+                      >
+                        <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-green-500/20 border border-green-500/30 flex items-center justify-center">
+                          <Check size={12} className="sm:w-4 sm:h-4 text-green-400" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs sm:text-sm text-white/60 line-through break-words">{task.content}</p>
+                        </div>
+                        <button
+                          onClick={() => toggleCompletedTask(task.id)}
+                          className="text-xs text-white/40 hover:text-white/60 transition-colors"
+                        >
+                          Undo
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
-
-        {/* Completed Tasks */}
-        {completedTasks.length > 0 && (
-          <div className="border-t border-white/20 p-3 sm:p-4">
-            <h3 className="text-sm sm:text-base font-medium text-white/70 mb-3">Completed ({completedTasks.length})</h3>
-            <div className="space-y-2">
-              {completedTasks.map((task) => (
-                <div
-                  key={task.id}
-                  className="flex items-center gap-3 p-2 sm:p-3 bg-white/5 border border-white/10 rounded-lg opacity-60"
-                >
-                  <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-green-500/20 border border-green-500/30 flex items-center justify-center">
-                    <Check size={12} className="sm:w-4 sm:h-4 text-green-400" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs sm:text-sm text-white/60 line-through break-words">{task.content}</p>
-                  </div>
-                  <button
-                    onClick={() => toggleCompletedTask(task.id)}
-                    className="text-xs text-white/40 hover:text-white/60 transition-colors"
-                  >
-                    Undo
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

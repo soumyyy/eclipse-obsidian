@@ -301,14 +301,19 @@ export default function ChatSidebar({
     try {
       const date = new Date(dateString);
       const now = new Date();
+
+      // Convert to IST (UTC+5:30) for consistent display irrespective of client timezone
+      const toIST = (d: Date) => new Date(d.getTime() + (5.5 * 60 * 60 * 1000));
+      const istNow = toIST(now);
+      const istDate = toIST(date);
       
-      // Get the start of today (midnight) in local timezone for accurate day comparison
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      // Start of today/yesterday in IST
+      const today = new Date(istNow.getFullYear(), istNow.getMonth(), istNow.getDate());
       const yesterday = new Date(today);
       yesterday.setDate(yesterday.getDate() - 1);
       
-      // Get the start of the session date (midnight) in local timezone
-      const sessionDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      // Start of the session date in IST
+      const sessionDate = new Date(istDate.getFullYear(), istDate.getMonth(), istDate.getDate());
       
       // Calculate the difference in days
       const diffTime = today.getTime() - sessionDate.getTime();
@@ -316,7 +321,7 @@ export default function ChatSidebar({
       
       if (diffDays === 0) {
         // Same day - show time
-        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
       } else if (diffDays === 1) {
         return "Yesterday";
       } else if (diffDays === -1) {
@@ -335,11 +340,11 @@ export default function ChatSidebar({
       } else if (diffDays < 0 && diffDays > -7) {
         return `In ${Math.abs(diffDays)} day${Math.abs(diffDays) === 1 ? '' : 's'}`;
       } else if (diffDays < 0) {
-        return date.toLocaleDateString();
+        return date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
       }
       
       // Fallback for edge cases
-      return date.toLocaleDateString();
+      return date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
     } catch (error) {
       console.error("Error formatting date:", error, dateString);
       return "Unknown";
@@ -501,7 +506,7 @@ export default function ChatSidebar({
                       <div className="flex flex-col items-end">
                         <span 
                           className="text-xs text-white/50 cursor-help"
-                          title={`Created: ${new Date(session.created_at).toLocaleString()}`}
+                          title={`Created: ${new Date(session.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`}
                         >
                           {formatDate(session.created_at)}
                         </span>
@@ -514,7 +519,7 @@ export default function ChatSidebar({
                           if (diffDays > 7) {
                             return (
                               <span className="text-xs text-white/30">
-                                {date.toLocaleDateString()}
+                                {date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
                               </span>
                             );
                           }
