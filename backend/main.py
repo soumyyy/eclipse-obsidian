@@ -98,9 +98,18 @@ def create_application() -> FastAPI:
 
     # Add middleware
     logger.info("Setting up middleware")
-    middleware_handlers = create_middleware()
-    for middleware in middleware_handlers:
-        app.add_middleware(**middleware)
+    from src.api.middleware import (
+        logging_middleware,
+        authentication_middleware,
+        rate_limiting_middleware,
+        error_handling_middleware
+    )
+
+    # Add middleware in the correct order
+    app.middleware("http")(error_handling_middleware)
+    app.middleware("http")(authentication_middleware)
+    app.middleware("http")(rate_limiting_middleware)
+    app.middleware("http")(logging_middleware)
 
     # Health check endpoint
     @app.get("/health")

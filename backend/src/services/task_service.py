@@ -3,9 +3,10 @@ Task Service - Business logic for task management
 """
 from typing import List, Dict, Optional, Any
 import re
+import uuid
 from datetime import datetime
 
-from ..domain.models import TaskItem
+from ..domain.models import TaskItem, TaskStatus
 from ..core.dependencies import resolve, ITaskRepository, ILLMAdapter
 
 
@@ -37,7 +38,7 @@ class TaskService:
         prompt = self._build_task_extraction_prompt(message, context)
 
         # Use LLM to extract tasks
-        response = await self.llm_adapter.generate_response([
+        response = await self.llm_adapter.chat_completion([
             {"role": "system", "content": "You are a task extraction assistant. Extract actionable tasks from the user's message and return them in JSON format."},
             {"role": "user", "content": prompt}
         ])
@@ -48,18 +49,27 @@ class TaskService:
         # Save extracted tasks
         saved_tasks = []
         for task in tasks:
+            # Generate ID first (similar to session service)
+            task_id = str(uuid.uuid4())
+
+            # Convert priority string to integer if needed
+            priority_value = task.get("priority", 2)
+            if isinstance(priority_value, str):
+                priority_map = {"high": 1, "medium": 2, "low": 3}
+                priority_value = priority_map.get(priority_value.lower(), 2)
+
             task_item = TaskItem(
+                id=task_id,
                 user_id=user_id,
                 content=task["content"],
-                status="pending",
-                priority=task.get("priority", "medium"),
+                status=TaskStatus.OPEN,
+                priority=priority_value,
                 source_message=message,
                 created_at=datetime.utcnow(),
                 updated_at=datetime.utcnow()
             )
 
-            task_id = await self.task_repo.add(task_item)
-            task_item.id = task_id
+            await self.task_repo.create_task(task_item)
             saved_tasks.append(task_item)
 
         return saved_tasks
@@ -72,12 +82,32 @@ class TaskService:
         limit: int = 100
     ) -> List[TaskItem]:
         """Get tasks with optional filtering"""
-        return await self.task_repo.get_by_user(
+        return await self.task_repo.get_tasks(
             user_id=user_id,
             status=status,
-            priority=priority,
             limit=limit
         )
+
+    async def create_task(
+        self,
+        user_id: str,
+        content: str,
+        priority: int | None = 2,
+        due_text: Optional[str] = None
+    ) -> TaskItem:
+        """Create a task and persist it via repository."""
+        task = TaskItem(
+            id=str(uuid.uuid4()),
+            user_id=user_id,
+            content=content,
+            status=TaskStatus.OPEN,
+            priority=priority or 2,
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow()
+        )
+        task_id = await self.task_repo.create_task(task)
+        task.id = task_id
+        return task
 
     async def update_task_status(
         self,
@@ -85,20 +115,25 @@ class TaskService:
         user_id: str,
         status: str
     ) -> bool:
-        """Update a task's status"""
-        return await self.task_repo.update_status(
-            task_id=task_id,
-            user_id=user_id,
-            status=status
-        )
+        """Update a task's status."""
+        # Normalize status string
+        norm = (status or "").lower()
+        if norm in ("completed", "done"):
+            return await self.task_repo.complete_task(str(task_id), user_id)
+        # Map to enum when updating
+        try:
+            ts = TaskStatus(norm)
+        except Exception:
+            ts = TaskStatus.OPEN
+        return await self.task_repo.update_task(str(task_id), user_id, {"status": ts})
 
     async def delete_task(self, task_id: int, user_id: str) -> bool:
         """Delete a task"""
-        return await self.task_repo.delete(task_id=task_id, user_id=user_id)
+        return await self.task_repo.delete_task(str(task_id), user_id)
 
     async def get_task_stats(self, user_id: str) -> Dict[str, Any]:
         """Get task statistics for a user"""
-        tasks = await self.task_repo.get_by_user(user_id=user_id, limit=1000)
+        tasks = await self.task_repo.get_tasks(user_id=user_id, limit=1000)
 
         stats = {
             "total_tasks": len(tasks),

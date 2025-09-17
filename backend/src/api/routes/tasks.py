@@ -4,9 +4,10 @@ Task management routes for Eclipse Backend
 Handles task creation, updates, completion, and retrieval operations.
 """
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from typing import Optional, List, Dict, Any
 from datetime import datetime
+from pydantic import BaseModel
 
 from ...core.dependencies import resolve, ITaskService
 from ...services.task_service import TaskService
@@ -15,39 +16,31 @@ from ...core.config import settings
 
 router = APIRouter(prefix="", tags=["tasks"])
 
-
-def require_api_key(api_key: Optional[str] = None):
-    """Validate API key if provided in settings."""
-    if settings.backend_api_key and api_key != settings.backend_api_key:
-        raise HTTPException(status_code=401, detail="Invalid API key")
-    return api_key
+class TaskExtractRequest(BaseModel):
+    message: str
+    user_id: str = "soumya"
+    context: Optional[str] = None
 
 
-@router.post("/tasks", dependencies=[Depends(require_api_key)])
+@router.post("/tasks")
 async def create_task(request: TaskCreateRequest):
     """Create a new task using the service layer."""
     task_service: ITaskService = resolve(ITaskService)
 
     try:
-        # Create task item from request
-        task = TaskItem(
-            user_id=request.user_id if hasattr(request, 'user_id') else "soumya",
+        user_id = getattr(request, 'user_id', 'soumya')
+        task = await task_service.create_task(
+            user_id=user_id,
             content=request.content,
-            status=TaskStatus.OPEN,
-            priority=request.priority or 2,
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow()
+            priority=request.priority
         )
-
-        # Save task using service
-        task_id = await task_service.task_repo.add(task)
-        return {"ok": True, "id": task_id}
+        return {"ok": True, "id": task.id}
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Task creation failed: {str(e)}")
 
 
-@router.get("/tasks", dependencies=[Depends(require_api_key)])
+@router.get("/tasks")
 async def get_tasks(
     user_id: str = "soumya",
     status: Optional[str] = None,
@@ -72,7 +65,7 @@ async def get_tasks(
                 "id": task.id,
                 "user_id": task.user_id,
                 "content": task.content,
-                "status": task.status,
+                "status": task.status.value if hasattr(task, 'status') else task.status,
                 "priority": task.priority,
                 "due_ts": task.due_ts.isoformat() if task.due_ts else None,
                 "completed_at": task.completed_at.isoformat() if task.completed_at else None,
@@ -87,7 +80,7 @@ async def get_tasks(
         raise HTTPException(status_code=500, detail=f"Failed to retrieve tasks: {str(e)}")
 
 
-@router.post("/tasks/{task_id}/complete", dependencies=[Depends(require_api_key)])
+@router.post("/tasks/{task_id}/complete")
 async def complete_task(task_id: int, user_id: str = "soumya"):
     """Mark a task as completed."""
     task_service: ITaskService = resolve(ITaskService)
@@ -110,16 +103,32 @@ async def complete_task(task_id: int, user_id: str = "soumya"):
         raise HTTPException(status_code=500, detail=f"Task completion failed: {str(e)}")
 
 
-@router.post("/tasks/extract", dependencies=[Depends(require_api_key)])
-async def extract_tasks(
-    message: str,
-    user_id: str = "soumya",
-    context: Optional[str] = None
-):
+@router.post("/tasks/extract")
+async def extract_tasks(req: Request):
     """Extract tasks from a message."""
     task_service: ITaskService = resolve(ITaskService)
 
     try:
+        message = None
+        user_id = "soumya"
+        context = None
+
+        # Try JSON body first
+        try:
+            body = await req.json()
+            message = body.get("message")
+            user_id = body.get("user_id", user_id)
+            context = body.get("context")
+        except Exception:
+            # Fallback to form-encoded
+            form = await req.form()
+            message = form.get("message")
+            user_id = form.get("user_id") or user_id
+            context = form.get("context")
+
+        if not message or not str(message).strip():
+            raise HTTPException(status_code=400, detail="message is required")
+
         tasks = await task_service.extract_tasks_from_message(
             user_id=user_id,
             message=message,
@@ -143,7 +152,7 @@ async def extract_tasks(
         raise HTTPException(status_code=500, detail=f"Task extraction failed: {str(e)}")
 
 
-@router.get("/tasks/stats", dependencies=[Depends(require_api_key)])
+@router.get("/tasks/stats")
 async def get_task_stats(user_id: str = "soumya"):
     """Get task statistics for a user."""
     task_service: ITaskService = resolve(ITaskService)

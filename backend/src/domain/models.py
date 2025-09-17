@@ -20,6 +20,7 @@ class MemoryType(str, Enum):
     SUMMARY = "summary"
     CONTACT = "contact"
     LINK = "link"
+    NOTE = "note"  # Legacy compatibility
 
 
 class TaskStatus(str, Enum):
@@ -28,6 +29,7 @@ class TaskStatus(str, Enum):
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
+    DONE = "done"  # Legacy compatibility
 
 
 class MessageRole(str, Enum):

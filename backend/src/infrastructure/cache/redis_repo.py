@@ -163,10 +163,11 @@ class RedisSessionRepository(ISessionRepository):
 
             await loop.run_in_executor(
                 None,
-                self.redis_client.set,
-                session_key,
-                orjson.dumps(session_data).decode(),
-                ex=settings.database.session_ttl_seconds
+                lambda: self.redis_client.set(
+                    session_key,
+                    orjson.dumps(session_data).decode(),
+                    ex=settings.database.session_ttl_seconds
+                )
             )
 
             # Add to user's session set
@@ -216,10 +217,11 @@ class RedisSessionRepository(ISessionRepository):
             session_key = f"eclipse:session:{session_id}"
             await loop.run_in_executor(
                 None,
-                self.redis_client.set,
-                session_key,
-                orjson.dumps(session_data).decode(),
-                ex=settings.database.session_ttl_seconds
+                lambda: self.redis_client.set(
+                    session_key,
+                    orjson.dumps(session_data).decode(),
+                    ex=settings.database.session_ttl_seconds
+                )
             )
 
             logger.info(f"Updated session {session_id} for user {user_id}")
@@ -361,10 +363,11 @@ class RedisSessionRepository(ISessionRepository):
             session_key = f"eclipse:session:{session_id}"
             await loop.run_in_executor(
                 None,
-                self.redis_client.set,
-                session_key,
-                orjson.dumps(session_data).decode(),
-                ex=settings.database.session_ttl_seconds
+                lambda: self.redis_client.set(
+                    session_key,
+                    orjson.dumps(session_data).decode(),
+                    ex=settings.database.session_ttl_seconds
+                )
             )
 
             logger.debug(f"Added message to session {session_id}")

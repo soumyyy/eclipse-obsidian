@@ -70,6 +70,16 @@ class SQLiteMemoryRepository(IMemoryRepository):
 
                     # Add missing columns if needed
                     missing_columns = []
+                    if 'priority' not in columns:
+                        missing_columns.append("priority INTEGER DEFAULT 2")
+                    if 'confidence' not in columns:
+                        missing_columns.append("confidence REAL DEFAULT 0.8")
+                    if 'ttl_days' not in columns:
+                        missing_columns.append("ttl_days INTEGER")
+                    if 'due_text' not in columns:
+                        missing_columns.append("due_text TEXT")
+                    if 'due_ts' not in columns:
+                        missing_columns.append("due_ts INTEGER")
                     if 'canonical_key' not in columns:
                         missing_columns.append("canonical_key TEXT")
                     if 'source' not in columns:
@@ -444,6 +454,12 @@ class SQLiteTaskRepository(ITaskRepository):
 
                     # Add missing columns if needed
                     missing_columns = []
+                    if 'priority' not in columns:
+                        missing_columns.append("priority INTEGER DEFAULT 2")
+                    if 'due_ts' not in columns:
+                        missing_columns.append("due_ts INTEGER")
+                    if 'completed_at' not in columns:
+                        missing_columns.append("completed_at INTEGER")
                     if 'source_message' not in columns:
                         missing_columns.append("source_message TEXT")
                     if 'created_at' not in columns:
@@ -578,16 +594,22 @@ class SQLiteTaskRepository(ITaskRepository):
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
 
+            # Convert datetime objects to timestamps
+            created_ts = int(task.created_at.timestamp()) if task.created_at else now_ts
+            updated_ts = int(task.updated_at.timestamp()) if task.updated_at else now_ts
+            completed_ts = int(task.completed_at.timestamp()) if task.completed_at else None
+            due_ts = int(task.due_ts.timestamp()) if task.due_ts else None
+
             params = [
                 task.user_id,
                 task.content,
                 task.status.value,
                 task.priority,
-                task.due_ts,
-                task.completed_at,
+                due_ts,
+                completed_ts,
                 task.source_message,
-                now_ts,
-                now_ts
+                created_ts,
+                updated_ts
             ]
 
             loop = asyncio.get_event_loop()

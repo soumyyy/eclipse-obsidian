@@ -4,7 +4,7 @@ Session management routes for Eclipse Backend
 Handles chat session creation, retrieval, updates, and deletion.
 """
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Body
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 
@@ -12,8 +12,13 @@ from ...core.dependencies import resolve
 from ...core.dependencies import ISessionService
 from ...domain.models import ChatSession, SessionCreateRequest, SessionUpdateRequest, SessionHistoryResponse
 from ...core.config import settings
+from pydantic import BaseModel
 
 router = APIRouter(prefix="", tags=["sessions"])
+
+class SessionTitleUpdateRequest(BaseModel):
+    title: str
+    user_id: str = "soumya"
 
 
 def require_api_key(api_key: Optional[str] = None):
@@ -52,8 +57,7 @@ async def get_sessions(user_id: str = "soumya"):
 
 @router.post("/api/sessions")
 async def create_session(
-    title: str = "New Chat",
-    user_id: str = "soumya",
+    payload: SessionCreateRequest = Body(default=SessionCreateRequest()),
     session_id: Optional[str] = None
 ):
     """Create a new chat session."""
@@ -62,8 +66,8 @@ async def create_session(
     try:
         # Create session using service
         session = await session_service.create_session(
-            user_id=user_id,
-            title=title
+            user_id=payload.user_id,
+            title=payload.title
         )
 
         # Override session ID if provided
@@ -156,15 +160,14 @@ async def get_session_history(
 @router.post("/api/sessions/{session_id}/title")
 async def update_session_title(
     session_id: str,
-    title: str,
-    user_id: str = "soumya"
+    request: SessionTitleUpdateRequest
 ):
     """Update session title."""
     session_service: ISessionService = resolve(ISessionService)
 
     try:
         # Update session title
-        success = await session_service.update_session_title(session_id, title)
+        success = await session_service.update_session_title(session_id, request.title)
 
         if not success:
             # Try to auto-create session if it doesn't exist (fallback)
@@ -172,8 +175,8 @@ async def update_session_title(
             if not session:
                 # Auto-create session
                 new_session = await session_service.create_session(
-                    user_id=user_id,
-                    title=title
+                    user_id=request.user_id,
+                    title=request.title
                 )
                 new_session.id = session_id  # Override with provided ID
                 return {

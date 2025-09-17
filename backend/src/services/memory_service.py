@@ -2,10 +2,11 @@
 Memory Service - Business logic for memory management
 """
 from typing import List, Dict, Optional, Any
+import uuid
 import time
 from datetime import datetime
 
-from ..domain.models import MemoryItem
+from ..domain.models import MemoryItem, MemoryType
 from ..core.dependencies import resolve, IMemoryRepository
 
 
@@ -24,17 +25,25 @@ class MemoryService:
         source: Optional[str] = None
     ) -> MemoryItem:
         """Add a new memory"""
+        # Coerce memory_type string to MemoryType enum safely
+        mt: MemoryType
+        try:
+            mt = MemoryType(memory_type)
+        except Exception:
+            mt = MemoryType.NOTE
+
         memory = MemoryItem(
+            id=str(uuid.uuid4()),
             user_id=user_id,
             content=content,
-            type=memory_type,
+            memory_type=mt,
             tags=tags or [],
             source=source or "manual",
             created_at=datetime.utcnow(),
             updated_at=datetime.utcnow()
         )
 
-        memory_id = await self.memory_repo.add(memory)
+        memory_id = await self.memory_repo.create_memory(memory)
         memory.id = memory_id
         return memory
 
@@ -47,12 +56,11 @@ class MemoryService:
         offset: int = 0
     ) -> List[MemoryItem]:
         """Get memories with optional filtering"""
-        return await self.memory_repo.get_by_user(
+        return await self.memory_repo.get_memories(
             user_id=user_id,
-            memory_type=memory_type,
-            tags=tags,
             limit=limit,
-            offset=offset
+            offset=offset,
+            memory_type=memory_type
         )
 
     async def search_memories(
@@ -63,7 +71,7 @@ class MemoryService:
         limit: int = 20
     ) -> List[MemoryItem]:
         """Search memories by content"""
-        return await self.memory_repo.search(
+        return await self.memory_repo.search_memories(
             user_id=user_id,
             query=query,
             memory_type=memory_type,
@@ -78,20 +86,25 @@ class MemoryService:
         tags: Optional[List[str]] = None
     ) -> bool:
         """Update an existing memory"""
-        return await self.memory_repo.update(
+        updates: Dict[str, Any] = {}
+        if content is not None:
+            updates["content"] = content
+        if tags is not None:
+            updates["tags"] = tags
+
+        return await self.memory_repo.update_memory(
             memory_id=memory_id,
             user_id=user_id,
-            content=content,
-            tags=tags
+            updates=updates
         )
 
     async def delete_memory(self, memory_id: int, user_id: str) -> bool:
         """Delete a memory"""
-        return await self.memory_repo.delete(memory_id=memory_id, user_id=user_id)
+        return await self.memory_repo.delete_memory(memory_id=memory_id, user_id=user_id)
 
     async def get_memory_stats(self, user_id: str) -> Dict[str, Any]:
         """Get memory statistics for a user"""
-        memories = await self.memory_repo.get_by_user(user_id=user_id, limit=1000)
+        memories = await self.memory_repo.get_memories(user_id=user_id, limit=1000)
 
         stats = {
             "total_memories": len(memories),
@@ -102,12 +115,13 @@ class MemoryService:
 
         # Count by type
         for memory in memories:
-            mem_type = memory.type
+            mem_type = memory.memory_type
             stats["memory_types"][mem_type] = stats["memory_types"].get(mem_type, 0) + 1
 
             # Count tags
-            for tag in memory.tags:
-                stats["tags"][tag] = stats["tags"].get(tag, 0) + 1
+            if memory.tags:
+                for tag in memory.tags:
+                    stats["tags"][tag] = stats["tags"].get(tag, 0) + 1
 
         # Get recent activity (last 10)
         recent_memories = sorted(memories, key=lambda x: x.updated_at, reverse=True)[:10]
@@ -115,7 +129,7 @@ class MemoryService:
             {
                 "id": mem.id,
                 "content": mem.content[:100] + "..." if len(mem.content) > 100 else mem.content,
-                "type": mem.type,
+                "type": mem.memory_type,
                 "updated_at": mem.updated_at.isoformat()
             }
             for mem in recent_memories

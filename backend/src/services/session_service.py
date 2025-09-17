@@ -33,12 +33,12 @@ class SessionService:
             is_active=True
         )
 
-        await self.session_repo.save(session)
+        await self.session_repo.create_session(session)
         return session
 
     async def get_session(self, session_id: str) -> Optional[ChatSession]:
         """Get a session by ID"""
-        return await self.session_repo.get_by_id(session_id)
+        return await self.session_repo.get_session(session_id, "soumya")
 
     async def get_user_sessions(
         self,
@@ -47,23 +47,22 @@ class SessionService:
         offset: int = 0
     ) -> List[ChatSession]:
         """Get all sessions for a user"""
-        return await self.session_repo.get_by_user(
-            user_id=user_id,
-            limit=limit,
-            offset=offset
+        return await self.session_repo.get_sessions(
+            user_id=user_id
         )
 
     async def update_session_title(
         self,
         session_id: str,
-        title: str
+        title: str,
+        user_id: str = "soumya"
     ) -> bool:
         """Update a session's title"""
-        return await self.session_repo.update_title(session_id, title)
+        return await self.session_repo.update_session(session_id, user_id, {"title": title})
 
     async def delete_session(self, session_id: str) -> bool:
         """Delete a session"""
-        return await self.session_repo.delete(session_id)
+        return await self.session_repo.delete_session(session_id, "soumya")
 
     async def add_message_to_session(
         self,
@@ -78,7 +77,7 @@ class SessionService:
             timestamp=datetime.utcnow()
         )
 
-        return await self.session_repo.add_message(session_id, message)
+        return await self.session_repo.add_message_to_session(session_id, message, "soumya")
 
     async def get_session_messages(
         self,
@@ -86,7 +85,7 @@ class SessionService:
         limit: int = 100
     ) -> List[ChatMessage]:
         """Get messages from a session"""
-        return await self.session_repo.get_messages(session_id, limit=limit)
+        return await self.session_repo.get_session_messages(session_id, "soumya", limit=limit)
 
     async def get_session_history(
         self,

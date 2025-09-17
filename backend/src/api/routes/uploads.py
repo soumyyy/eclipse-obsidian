@@ -53,9 +53,20 @@ async def upload_files(
             ext = (name.rsplit(".", 1)[-1] or "").lower()
             text = ""
 
-            # Use file adapter for processing
-            text = await file_adapter.extract_text(name) or ""
-            if not text:
+            # Extract text directly from bytes without requiring filesystem path
+            if ext in ("pdf",):
+                text = _read_pdf_bytes(raw)
+            else:
+                # Try decode as utf-8 fallback to latin-1
+                try:
+                    text = raw.decode("utf-8")
+                except Exception:
+                    try:
+                        text = raw.decode("latin-1")
+                    except Exception:
+                        text = ""
+
+            if not text or not text.strip():
                 continue
 
             # Chunk the text for better processing
@@ -75,9 +86,8 @@ async def upload_files(
         await memory_service.add_memory(
             user_id="system",  # Use system user for uploaded content
             content=item["text"],
-            memory_type="ephemeral",
-            tags=["uploaded", "ephemeral"],
-            importance=0.7
+            memory_type="note",
+            tags=["uploaded", "ephemeral"]
         )
 
     return {"ok": True, "added": len(texts_with_paths)}

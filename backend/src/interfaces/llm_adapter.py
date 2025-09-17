@@ -223,6 +223,30 @@ class OpenAIAdapter(LLMAdapter):
         }
 
 
+class MockAdapter(LLMAdapter):
+    """Fallback adapter used when no real LLM provider is configured."""
+
+    async def chat_completion(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: float = 0.3,
+        max_tokens: int = 800,
+        stream: bool = False
+    ) -> Any:
+        # Create a trivial deterministic reply echoing the last user message
+        last_user = next((m["content"] for m in reversed(messages) if m.get("role") == "user"), "")
+        prefix = "(mock) Response: "
+        return prefix + (last_user[: max_tokens] if last_user else "Hello!")
+
+    async def get_model_info(self) -> Dict[str, Any]:
+        return {
+            "provider": "mock",
+            "model": "mock-echo",
+            "supports_streaming": False,
+            "max_tokens": 1024,
+            "context_window": 2048
+        }
+
 class LLMAdapterFactory:
     """Factory for creating LLM adapters."""
 
@@ -266,7 +290,9 @@ class LLMAdapterFactory:
         available = LLMAdapterFactory.get_available_providers()
 
         if not available:
-            raise LLMException("No LLM providers configured")
+            # Return a mock adapter in development/non-configured environments
+            logger.warning("No LLM providers configured; using MockAdapter")
+            return MockAdapter()
 
         # Prefer Cerebras if available, otherwise use first available
         if "cerebras" in available:

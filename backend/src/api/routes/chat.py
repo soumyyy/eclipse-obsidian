@@ -20,18 +20,10 @@ from ...core.config import settings
 router = APIRouter(prefix="", tags=["chat"])
 
 
-def require_api_key(api_key: Optional[str] = None):
-    """Validate API key if provided in settings."""
-    if settings.backend_api_key and api_key != settings.backend_api_key:
-        raise HTTPException(status_code=401, detail="Invalid API key")
-    return api_key
-
-
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
     request: ChatRequest,
-    background_tasks: BackgroundTasks,
-    api_key: Optional[str] = Depends(require_api_key)
+    background_tasks: BackgroundTasks
 ):
     """Handle chat requests using the new service layer."""
     if not request.message.strip():
@@ -65,7 +57,7 @@ async def chat(
         # Handle memory creation if requested
         if request.save_fact:
             memory_service = resolve(IMemoryService)
-            await memory_service.create_memory(
+            await memory_service.add_memory(
                 user_id=request.user_id,
                 content=request.save_fact,
                 memory_type="fact"
@@ -86,8 +78,7 @@ async def chat(
 @router.post("/chat/stream")
 async def chat_stream(
     request: ChatRequest,
-    background_tasks: BackgroundTasks,
-    api_key: Optional[str] = Depends(require_api_key)
+    background_tasks: BackgroundTasks
 ):
     """Handle streaming chat requests using the new service layer."""
     if not request.message.strip():

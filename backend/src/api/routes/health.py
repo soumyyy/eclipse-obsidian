@@ -206,7 +206,7 @@ async def root():
     }
 
 
-@router.post("/test/task-detection", dependencies=[Depends(require_api_key)])
+@router.post("/test/task-detection")
 async def test_task_detection(message: str):
     """Test endpoint for smart task detection."""
     try:

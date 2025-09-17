@@ -16,14 +16,7 @@ from ...core.config import settings
 router = APIRouter(prefix="", tags=["memories"])
 
 
-def require_api_key(api_key: Optional[str] = None):
-    """Validate API key if provided in settings."""
-    if settings.backend_api_key and api_key != settings.backend_api_key:
-        raise HTTPException(status_code=401, detail="Invalid API key")
-    return api_key
-
-
-@router.get("/memories", dependencies=[Depends(require_api_key)])
+@router.get("/memories")
 async def get_memories(
     user_id: str = "soumya",
     memory_type: Optional[str] = None,
@@ -54,7 +47,7 @@ async def get_memories(
             memory_list.append({
                 "id": memory.id,
                 "user_id": memory.user_id,
-                "type": memory.type,
+                "type": memory.memory_type,
                 "content": memory.content,
                 "priority": memory.priority,
                 "confidence": memory.confidence,
@@ -68,13 +61,13 @@ async def get_memories(
                 "updated_at": memory.updated_at.isoformat()
             })
 
-        return {"memories": memory_list, "count": len(memory_list)}
+        return {"items": memory_list, "memories": memory_list, "count": len(memory_list)}
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to retrieve memories: {str(e)}")
 
 
-@router.post("/memories/create", dependencies=[Depends(require_api_key)])
+@router.post("/memories/create")
 async def create_memory(
     content: str,
     user_id: str = "soumya",
@@ -109,7 +102,7 @@ async def create_memory(
         raise HTTPException(status_code=500, detail=f"Memory creation failed: {str(e)}")
 
 
-@router.get("/memories/search", dependencies=[Depends(require_api_key)])
+@router.get("/memories/search")
 async def search_memories(
     query: str,
     user_id: str = "soumya",
@@ -132,7 +125,7 @@ async def search_memories(
         for memory in memories:
             memory_list.append({
                 "id": memory.id,
-                "type": memory.type,
+                "type": memory.memory_type,
                 "content": memory.content,
                 "priority": memory.priority,
                 "confidence": memory.confidence,
@@ -147,7 +140,7 @@ async def search_memories(
         raise HTTPException(status_code=500, detail=f"Memory search failed: {str(e)}")
 
 
-@router.post("/memories/{memory_id}", dependencies=[Depends(require_api_key)])
+@router.post("/memories/{memory_id}")
 async def update_memory(
     memory_id: int,
     content: Optional[str] = None,
@@ -181,7 +174,7 @@ async def update_memory(
         raise HTTPException(status_code=500, detail=f"Memory update failed: {str(e)}")
 
 
-@router.post("/memories/{memory_id}/delete", dependencies=[Depends(require_api_key)])
+@router.post("/memories/{memory_id}/delete")
 async def delete_memory(memory_id: int, user_id: str = "soumya"):
     """Delete a memory."""
     memory_service: IMemoryService = resolve(IMemoryService)
@@ -203,13 +196,13 @@ async def delete_memory(memory_id: int, user_id: str = "soumya"):
         raise HTTPException(status_code=500, detail=f"Memory deletion failed: {str(e)}")
 
 
-@router.delete("/memories/{memory_id}", dependencies=[Depends(require_api_key)])
+@router.delete("/memories/{memory_id}")
 async def delete_memory_alt(memory_id: int, user_id: str = "soumya"):
     """Alternative DELETE endpoint for memory deletion."""
     return await delete_memory(memory_id, user_id)
 
 
-@router.post("/memories/delete_all", dependencies=[Depends(require_api_key)])
+@router.post("/memories/delete_all")
 async def delete_all_memories(user_id: str = "soumya"):
     """Delete all memories for a user (dangerous operation)."""
     memory_service: IMemoryService = resolve(IMemoryService)
@@ -233,7 +226,7 @@ async def delete_all_memories(user_id: str = "soumya"):
         raise HTTPException(status_code=500, detail=f"Bulk memory deletion failed: {str(e)}")
 
 
-@router.get("/memories/stats", dependencies=[Depends(require_api_key)])
+@router.get("/memories/stats")
 async def get_memory_stats(user_id: str = "soumya"):
     """Get memory statistics for a user."""
     memory_service: IMemoryService = resolve(IMemoryService)
@@ -246,7 +239,7 @@ async def get_memory_stats(user_id: str = "soumya"):
         raise HTTPException(status_code=500, detail=f"Failed to get memory stats: {str(e)}")
 
 
-@router.get("/memories/pending", dependencies=[Depends(require_api_key)])
+@router.get("/memories/pending")
 async def get_pending_memories(user_id: str = "soumya", limit: int = 50):
     """Get pending memories that need review."""
     memory_service: IMemoryService = resolve(IMemoryService)
@@ -266,7 +259,7 @@ async def get_pending_memories(user_id: str = "soumya", limit: int = 50):
         for memory in pending:
             memory_list.append({
                 "id": memory.id,
-                "type": memory.type,
+                "type": memory.memory_type,
                 "content": memory.content,
                 "confidence": getattr(memory, 'confidence', 0.8),
                 "created_at": memory.created_at.isoformat()
@@ -278,7 +271,7 @@ async def get_pending_memories(user_id: str = "soumya", limit: int = 50):
         raise HTTPException(status_code=500, detail=f"Failed to get pending memories: {str(e)}")
 
 
-@router.post("/memories/{memory_id}/approve", dependencies=[Depends(require_api_key)])
+@router.post("/memories/{memory_id}/approve")
 async def approve_pending_memory(memory_id: int, user_id: str = "soumya"):
     """Approve a pending memory (mark as confirmed)."""
     memory_service: IMemoryService = resolve(IMemoryService)
@@ -302,7 +295,7 @@ async def approve_pending_memory(memory_id: int, user_id: str = "soumya"):
         raise HTTPException(status_code=500, detail=f"Memory approval failed: {str(e)}")
 
 
-@router.post("/memories/{memory_id}/reject", dependencies=[Depends(require_api_key)])
+@router.post("/memories/{memory_id}/reject")
 async def reject_pending_memory(memory_id: int, user_id: str = "soumya"):
     """Reject a pending memory (delete it)."""
     return await delete_memory(memory_id, user_id)

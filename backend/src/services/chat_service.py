@@ -66,8 +66,8 @@ class ChatService:
         # Build messages for LLM
         messages = self._build_messages(user_id, message, full_context, history)
 
-        # Generate response using LLM
-        response_text = await self.llm_adapter.generate_response(messages)
+        # Generate response using LLM (non-streaming)
+        response_text = await self.llm_adapter.chat_completion(messages, stream=False)
 
         # Extract sources from context
         sources = self._extract_sources_from_context(full_context)
@@ -125,9 +125,15 @@ class ChatService:
         # Build messages for LLM
         messages = self._build_messages(user_id, message, full_context, history)
 
-        # Stream response from LLM
-        async for chunk in self.llm_adapter.stream_response(messages):
-            yield chunk
+        # We don't rely on provider streaming here; generate once and emit SSE-like final message
+        response_text = await self.llm_adapter.chat_completion(messages, stream=False)
+        payload = json.dumps({
+            "type": "final",
+            "content": response_text
+        })
+        yield "event: final\n"
+        yield f"data: {payload}\n\n"
+        yield "data: [DONE]\n\n"
 
         # Note: We can't save to session during streaming as we don't have the full response yet
         # This would need to be handled by the caller
@@ -140,12 +146,10 @@ class ChatService:
     async def _get_rag_context(self, message: str, user_id: str) -> str:
         """Get relevant context from RAG system"""
         try:
-            results = await self.vector_repo.search(message, user_id=user_id, limit=5)
-            if results:
-                context_parts = []
-                for result in results:
-                    context_parts.append(f"- {result.get('text', '')}")
-                return "\n".join(context_parts)
+            # For now, RAG is not fully implemented due to missing embedding service
+            # TODO: Implement proper text-to-vector conversion and RAG search
+            print("RAG context retrieval skipped - not yet implemented")
+            return ""
         except Exception as e:
             print(f"RAG context retrieval failed: {e}")
         return ""
