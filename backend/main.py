@@ -5,6 +5,14 @@ This is the main entry point for the Eclipse backend application.
 It creates and configures the FastAPI application with all routes and middleware.
 """
 
+# Ensure .env is loaded before importing settings or routes that rely on env
+from pathlib import Path
+try:
+    from dotenv import load_dotenv  # type: ignore
+    load_dotenv(dotenv_path=Path(__file__).resolve().parent / ".env")
+except Exception:
+    pass
+
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware

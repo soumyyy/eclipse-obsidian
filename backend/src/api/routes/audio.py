@@ -7,6 +7,7 @@ Handles audio transcription and processing.
 import os
 import tempfile
 from fastapi import APIRouter, HTTPException, UploadFile, File
+from ...core.config import settings
 
 router = APIRouter(prefix="", tags=["audio"])
 
@@ -15,9 +16,9 @@ router = APIRouter(prefix="", tags=["audio"])
 async def transcribe_audio(audio: UploadFile = File(...)):
     """Transcribe audio using Whisper AI."""
     try:
-        # Check if OpenAI API key is available
-        openai_api_key = os.getenv("OPENAI_API_KEY")
-        if not openai_api_key:
+        # Check if OpenAI API key is available (prefer settings, fallback to env)
+        openai_api_key = settings.llm.openai_api_key or os.getenv("OPENAI_API_KEY")
+        if not openai_api_key or not str(openai_api_key).strip():
             raise HTTPException(status_code=500, detail="OpenAI API key not configured")
 
         # Read the audio file
