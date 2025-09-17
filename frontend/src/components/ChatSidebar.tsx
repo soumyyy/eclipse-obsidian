@@ -391,12 +391,12 @@ export default function ChatSidebar({
           </div>
         </div>
 
-        {/* New Chat Button with Apple-like design */}
-        <div className="p-4 sm:p-6">
+        {/* New Chat Button - compact primary CTA */}
+        <div className="px-4 sm:px-6 pb-3">
           <Button
             onClick={createNewSession}
             disabled={isCreating}
-            className="w-full bg-white/10 hover:bg-white/20 text-white font-medium py-3 sm:py-4 rounded-2xl transition-all duration-300 border border-white/20 shadow-lg hover:shadow-xl transform hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full h-11 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white font-medium disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isCreating ? (
               <div className="flex items-center gap-2">
@@ -404,10 +404,10 @@ export default function ChatSidebar({
                 Creating...
               </div>
             ) : (
-              <>
-                <SquarePlus className="h-5 w-5 mr-3" />
-                New Chat
-              </>
+              <div className="flex items-center justify-center gap-2">
+                <SquarePlus className="h-5 w-5" />
+                <span>New Chat</span>
+              </div>
             )}
           </Button>
         </div>

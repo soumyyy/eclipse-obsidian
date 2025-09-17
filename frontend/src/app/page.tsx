@@ -465,20 +465,16 @@ export default function Home() {
       <div className="transition-all duration-300">
         {/* Header */}
                 <header className="sticky top-0 z-30 bg-black/90 backdrop-blur-xl border-b border-white/10 shadow-lg">
-          <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 py-3 sm:py-4">
+          <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 py-2 sm:py-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3 sm:gap-4">
                 <button
                   onClick={() => setChatSidebarOpen(!chatSidebarOpen)}
-                  className="text-white/60 hover:text-white transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center p-1 opacity-80 hover:opacity-100 transition-opacity"
                   aria-label="Toggle chat sidebar"
+                  title="Chats"
                 >
-                  <svg className="w-7 h-7 sm:w-7 sm:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <rect x="3" y="3" width="18" height="18" rx="2" strokeWidth="1.5"/>
-                    <line x1="8" y1="3" x2="8" y2="21" strokeWidth="1.5"/>
-                    <line x1="10" y1="7" x2="6" y2="7" strokeWidth="1.5"/>
-                    <line x1="10" y1="11" x2="6" y2="11" strokeWidth="1.5"/>
-                  </svg>
+                  <img src="/icons/sidebar.png" alt="Sidebar" className="w-8 h-8 sm:w-8 sm:h-8 object-contain invert" />
                 </button>
                 <div className="hidden sm:flex items-center gap-2">
                   <h1 className="text-lg sm:text-xl font-bold text-white">Eclipse</h1>
@@ -497,12 +493,14 @@ export default function Home() {
                 >
                   <span>Tasks</span>
                 </button>
-                {/* Chart button on mobile */}
+                {/* Mobile: New Chat quick action */}
                 <button
-                  onClick={() => {/* Add chart functionality here */}}
-                  className="sm:hidden flex items-center justify-center text-white/60 hover:text-white transition-colors hover:bg-white/10 px-2 py-0.5 h-6"
+                  onClick={createNewChatSession}
+                  className="sm:hidden inline-flex items-center justify-center p-1 opacity-80 hover:opacity-100 transition-opacity"
+                  aria-label="New chat"
+                  title="New chat"
                 >
-                  <MessageSquarePlus size={24} />
+                  <img src="/icons/newchat.png" alt="New Chat" className="w-7 h-7 object-contain invert" />
                 </button>
                 {/* Desktop only: Memories and Reindex */}
                 <div className="hidden sm:flex items-center gap-2">
