@@ -61,30 +61,38 @@ async def get_tasks(
         # Convert to dict format for API response
         task_list = []
         for task in tasks:
-            # Normalize due_ts to ISO if possible
-            due_val = None
+            # due_ts as epoch seconds for frontend rendering
+            due_epoch = None
             if getattr(task, 'due_ts', None):
-                if hasattr(task.due_ts, 'isoformat'):
-                    due_val = task.due_ts.isoformat()
-                else:
-                    try:
-                        due_val = datetime.fromtimestamp(int(task.due_ts)).isoformat()
-                    except Exception:
-                        due_val = None
+                try:
+                    if hasattr(task.due_ts, 'timestamp'):
+                        due_epoch = int(task.due_ts.timestamp())
+                    else:
+                        due_epoch = int(task.due_ts)
+                except Exception:
+                    due_epoch = None
+
+            created_ts = None
+            try:
+                created_ts = int(task.created_at.timestamp()) if task.created_at else None
+            except Exception:
+                created_ts = None
+
             task_list.append({
                 "id": task.id,
                 "user_id": task.user_id,
                 "content": task.content,
                 "status": task.status.value if isinstance(task.status, TaskStatus) else task.status,
                 "priority": task.priority,
-                "due_ts": due_val,
+                "due_ts": due_epoch,
+                "created_ts": created_ts,
                 "completed_at": task.completed_at.isoformat() if task.completed_at else None,
                 "source_message": task.source_message,
                 "created_at": task.created_at.isoformat(),
                 "updated_at": task.updated_at.isoformat()
             })
 
-        return {"tasks": task_list}
+        return {"ok": True, "tasks": task_list}
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to retrieve tasks: {str(e)}")
