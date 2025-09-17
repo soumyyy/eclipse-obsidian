@@ -557,7 +557,7 @@ export default function Home() {
         </header>
 
         <main className="flex-1">
-          <div ref={listRef} className="scrollbar-thin max-w-5xl mx-auto px-2 sm:px-3 lg:px-6 py-3 sm:py-5 space-y-3 sm:space-y-3.5 overflow-y-auto" style={{ maxHeight: "calc(100dvh - 140px)", scrollbarGutter: "stable both-edges" }}>
+          <div ref={listRef} className="scrollbar-thin max-w-5xl mx-auto px-2 sm:px-3 lg:px-6 py-3 sm:py-5 space-y-3 sm:space-y-3.5 overflow-y-auto" style={{ height: "calc(100dvh - 140px)", scrollbarGutter: "stable both-edges" }}>
             {messages.map((m, i) => {
               // Use a stable key based on role, content hash, and index
               const contentHash = m.content.substring(0, 20).replace(/\s+/g, '-').toLowerCase();
@@ -588,6 +588,8 @@ export default function Home() {
                   />
                 );
               })}
+            {/* Spacer to ensure last message stays above the fixed input */}
+            <div className="h-5 sm:h-5" />
             {/* Removed in-message typing loader for minimal design */}
           </div>
         </main>
