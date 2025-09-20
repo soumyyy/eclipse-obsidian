@@ -9,7 +9,7 @@ import {
   Sparkles
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { apiSessionsList, apiSessionCreate, apiSessionDelete, apiSessionUpdateTitle } from "@/lib/api";
+import { apiSessionsList, apiSessionDelete, apiSessionUpdateTitle } from "@/lib/api";
 import { ChatMessage } from "@/types/chat";
 
 interface ChatSession {
@@ -26,7 +26,8 @@ interface ChatSession {
 interface ChatSidebarProps {
   isOpen: boolean;
   onClose: () => void;
-  onSessionSelect: (sessionId: string, prefetchedMessages?: ChatMessage[]) => void;
+  onSessionSelect: (sessionId: string, prefetchedMessages?: ChatMessage[]) => void | Promise<void>;
+  onCreateSession?: () => Promise<string | undefined>;
   currentSessionId?: string;
   refreshTrigger?: number;
   initialSessions?: ChatSession[];
@@ -38,7 +39,8 @@ const SESSIONS_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 export default function ChatSidebar({ 
   isOpen, 
   onClose, 
-  onSessionSelect, 
+  onSessionSelect,
+  onCreateSession,
   currentSessionId,
   refreshTrigger,
   initialSessions
@@ -225,34 +227,16 @@ export default function ChatSidebar({
 
   
 
-  const createNewSession = async () => {
+  const handleCreateSession = async () => {
+    if (!onCreateSession) return;
     try {
       setIsCreating(true);
-      
-      // Generate a default title that will be updated after first message
-      const defaultTitle = `New Chat ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-      
-      const data = await apiSessionCreate(defaultTitle, "soumya");
-      const newSession = data.session;
-      
-      // Add to local state immediately for instant UI update
-      setSessions(prev => [newSession, ...prev]);
-      
-      // Update cache immediately (only on client)
-      if (isClient) {
-        try {
-          const updatedSessions = [newSession, ...sessions];
-          localStorage.setItem(SESSIONS_CACHE_KEY, JSON.stringify({
-            sessions: updatedSessions,
-            timestamp: Date.now()
-          }));
-        } catch (cacheError) {
-          console.error("Error updating session cache:", cacheError);
-        }
+      const newId = await onCreateSession();
+      if (newId) {
+        await fetchSessions(true);
+        onSessionSelect(newId);
+        onClose();
       }
-      
-      onSessionSelect(newSession.id);
-      onClose();
     } catch (error) {
       console.error("Error creating session:", error);
     } finally {
@@ -280,37 +264,16 @@ export default function ChatSidebar({
         }
       }
       
-      if (currentSessionId === sessionId) {
-        const newSession = await createDefaultSession();
-        if (newSession) onSessionSelect(newSession.id);
+      if (currentSessionId === sessionId && onCreateSession) {
+        const newId = await onCreateSession();
+        if (newId) {
+          await fetchSessions(true);
+          onSessionSelect(newId);
+        }
       }
     } catch (error) {
       console.error("Error deleting session:", error);
     }
-  };
-
-  const createDefaultSession = async (): Promise<ChatSession | null> => {
-    try {
-      const data = await apiSessionCreate("New Chat", "soumya");
-      const newSession = data.session;
-      setSessions(prev => [newSession, ...prev]);
-      
-      // Update cache immediately
-      try {
-        const updatedSessions = [newSession, ...sessions];
-        localStorage.setItem(SESSIONS_CACHE_KEY, JSON.stringify({
-          sessions: updatedSessions,
-          timestamp: Date.now()
-        }));
-      } catch (cacheError) {
-        console.error("Error updating session cache:", cacheError);
-      }
-      
-      return newSession as ChatSession;
-    } catch (error) {
-      console.error("Error creating default session:", error);
-    }
-    return null;
   };
 
   const formatDate = (dateString: string) => {
@@ -410,7 +373,7 @@ export default function ChatSidebar({
         {/* New Chat Button - compact primary CTA */}
         <div className="px-4 sm:px-6 mt-2 pb-3">
           <Button
-            onClick={createNewSession}
+            onClick={handleCreateSession}
             disabled={isCreating}
             className="w-full h-11 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white font-medium disabled:opacity-60 disabled:cursor-not-allowed"
           >
@@ -535,6 +498,7 @@ export default function ChatSidebar({
                           ? session.title 
                           : truncateMessage(session.last_message || 'New Chat', 40)}
                       </h3>
+                      {/* Timestamp moved to context menu */}
                     </div>
                     
                     {session.last_message && (
@@ -633,7 +597,7 @@ export default function ChatSidebar({
           <div className="flex items-center justify-center gap-2 text-sm text-white/50">
             <Sparkles className="h-4 w-4 text-white/40" />
             <span className="font-medium">Eclipse</span>
-            <span className="text-xs text-white/40">Made of, by, to serve soumya</span>
+            <span className="text-xs text-white/40">Made of, by, to serve Soumya</span>
           </div>
         </div>
       </div>

@@ -472,6 +472,7 @@ export default function Home() {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'k') {
+        if (e.repeat) return;
         e.preventDefault();
         createNewChatSession();
       }
@@ -679,7 +680,8 @@ export default function Home() {
                 {/* Mobile: New Chat quick action */}
                 <button
                   onClick={createNewChatSession}
-                  className="sm:hidden inline-flex items-center justify-center p-1 opacity-80 hover:opacity-100 transition-opacity"
+                  disabled={creatingSession}
+                  className="sm:hidden inline-flex items-center justify-center p-1 opacity-80 hover:opacity-100 transition-opacity disabled:opacity-60 disabled:cursor-not-allowed"
                   aria-label="New chat"
                   title="New chat"
                 >
@@ -1018,13 +1020,14 @@ export default function Home() {
        <TasksPanel isOpen={showTasks} onClose={() => setShowTasks(false)} />
 
        <ChatSidebar 
-         isOpen={chatSidebarOpen}
-         onClose={() => setChatSidebarOpen(false)}
-         onSessionSelect={handleSessionSelect}
-         currentSessionId={activeSession}
-         refreshTrigger={refreshSidebar}
-         initialSessions={prefetchedSessions}
-       />
+        isOpen={chatSidebarOpen}
+        onClose={() => setChatSidebarOpen(false)}
+        onSessionSelect={handleSessionSelect}
+        onCreateSession={createNewChatSession}
+        currentSessionId={activeSession}
+        refreshTrigger={refreshSidebar}
+        initialSessions={prefetchedSessions}
+      />
 
     </div>
   );
