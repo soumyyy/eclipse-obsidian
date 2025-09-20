@@ -54,11 +54,15 @@ class BaseEntity(BaseModel):
 # Chat models
 class ChatMessage(BaseModel):
     """Represents a single chat message."""
+    id: Optional[str] = None
     role: MessageRole
     content: str
     sources: List[Dict[str, Any]] = Field(default_factory=list)
     formatted: bool = False
     timestamp: Optional[datetime] = None
+    seq: Optional[int] = None
+    client_message_id: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
 
     @validator('timestamp', pre=True, always=True)
     def set_timestamp(cls, v):
@@ -72,6 +76,10 @@ class ChatSession(BaseEntity):
     last_message: Optional[str] = None
     message_count: int = 0
     is_active: bool = True
+    status: str = "active"
+    version: int = 1
+    archived_at: Optional[datetime] = None
+    deleted_at: Optional[datetime] = None
 
     class Config:
         json_encoders = {

@@ -100,6 +100,19 @@ class RedisSessionRepository(ISessionRepository):
             timestamp=datetime.fromisoformat(message_data["timestamp"].replace('Z', '+00:00')) if message_data.get("timestamp") else None
         )
 
+    @staticmethod
+    def _safe_loads(data: Any) -> Dict[str, Any]:
+        """Parse JSON from Redis regardless of decode_responses setting."""
+        try:
+            if isinstance(data, (bytes, bytearray, memoryview)):
+                return orjson.loads(data)
+            if isinstance(data, str):
+                return json.loads(data)
+            # Fallback attempt
+            return orjson.loads(data)
+        except Exception:
+            return {}
+
     async def get_sessions(self, user_id: str) -> List[ChatSession]:
         """Get all sessions for a user."""
         try:
@@ -175,8 +188,7 @@ class RedisSessionRepository(ISessionRepository):
                 None,
                 lambda: self.redis_client.set(
                     session_key,
-                    orjson.dumps(session_data).decode(),
-                    ex=settings.database.chat_history_ttl_seconds
+                    orjson.dumps(session_data).decode()
                 )
             )
 
@@ -187,14 +199,6 @@ class RedisSessionRepository(ISessionRepository):
                 self.redis_client.sadd,
                 user_sessions_key,
                 session.id
-            )
-
-            # Set expiry on user sessions set (longer TTL)
-            await loop.run_in_executor(
-                None,
-                self.redis_client.expire,
-                user_sessions_key,
-                settings.database.chat_history_ttl_seconds
             )
 
             logger.info(f"Created session {session.id} for user {session.user_id}")
@@ -229,8 +233,7 @@ class RedisSessionRepository(ISessionRepository):
                 None,
                 lambda: self.redis_client.set(
                     session_key,
-                    orjson.dumps(session_data).decode(),
-                    ex=settings.database.chat_history_ttl_seconds
+                    orjson.dumps(session_data).decode()
                 )
             )
 
@@ -314,8 +317,9 @@ class RedisSessionRepository(ISessionRepository):
             messages = []
             for message_json in messages_data:
                 try:
-                    message_data = orjson.loads(message_json)
-                    messages.append(self._dict_to_message(message_data))
+                    message_data = self._safe_loads(message_json)
+                    if message_data:
+                        messages.append(self._dict_to_message(message_data))
                 except Exception as e:
                     logger.warning(f"Failed to parse message in session {session_id}: {e}")
                     continue
@@ -333,23 +337,39 @@ class RedisSessionRepository(ISessionRepository):
         message: ChatMessage
     ) -> bool:
         """Add a message to a session."""
-        try:
-            loop = asyncio.get_event_loop()
+        loop = asyncio.get_event_loop()
 
-            # Verify session ownership
+        try:
             session_data = await loop.run_in_executor(
                 None,
                 self._get_session_data_sync,
                 session_id
             )
 
-            if not session_data or session_data.get("user_id") != user_id:
+            if not session_data:
+                session_data = {
+                    "id": session_id,
+                    "user_id": user_id,
+                    "title": "New Chat",
+                    "last_message": None,
+                    "message_count": 0,
+                    "is_active": True,
+                    "created_at": datetime.utcnow().isoformat().replace('+00:00', 'Z'),
+                    "updated_at": datetime.utcnow().isoformat().replace('+00:00', 'Z')
+                }
+            elif session_data.get("user_id") != user_id:
                 return False
 
-            # Add message to chat history
+            user_sessions_key = f"eclipse:user_sessions:{user_id}"
+            await loop.run_in_executor(
+                None,
+                self.redis_client.sadd,
+                user_sessions_key,
+                session_id
+            )
+
             chat_history_key = f"eclipse:chat:{user_id}:{session_id}"
             message_data = self._message_to_dict(message)
-
             await loop.run_in_executor(
                 None,
                 self.redis_client.rpush,
@@ -357,16 +377,12 @@ class RedisSessionRepository(ISessionRepository):
                 orjson.dumps(message_data).decode()
             )
 
-            # Set expiry on chat history
-            await loop.run_in_executor(
-                None,
-                self.redis_client.expire,
-                chat_history_key,
-                settings.database.chat_history_ttl_seconds
-            )
+            try:
+                message_count = int(session_data.get("message_count", 0))
+            except Exception:
+                message_count = 0
 
-            # Update session metadata
-            session_data["message_count"] = session_data.get("message_count", 0) + 1
+            session_data["message_count"] = message_count + 1
             session_data["last_message"] = message.content[:100] if len(message.content) > 100 else message.content
             session_data["updated_at"] = datetime.utcnow().isoformat().replace('+00:00', 'Z')
 
@@ -375,8 +391,7 @@ class RedisSessionRepository(ISessionRepository):
                 None,
                 lambda: self.redis_client.set(
                     session_key,
-                    orjson.dumps(session_data).decode(),
-                    ex=settings.database.chat_history_ttl_seconds
+                    orjson.dumps(session_data).decode()
                 )
             )
 
@@ -395,7 +410,11 @@ class RedisSessionRepository(ISessionRepository):
             data = self.redis_client.get(session_key)
 
             if data:
-                return orjson.loads(data)
+                try:
+                    return orjson.loads(data) if isinstance(data, (bytes, bytearray, memoryview)) else json.loads(data)
+                except Exception as e:
+                    logger.warning(f"Failed to parse session data for {session_id}: {e}")
+                    return None
             return None
         except Exception as e:
             logger.error(f"Failed to get session data for {session_id}: {e}")
@@ -445,7 +464,11 @@ class RedisCacheRepository(ICacheRepository):
             )
 
             if data:
-                return orjson.loads(data)
+                try:
+                    return orjson.loads(data) if isinstance(data, (bytes, bytearray, memoryview)) else json.loads(data)
+                except Exception as e:
+                    logger.warning(f"Failed to parse cache key {key}: {e}")
+                    return None
             return None
 
         except Exception as e:

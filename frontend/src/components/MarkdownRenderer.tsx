@@ -11,11 +11,83 @@ import rehypeKatex from "rehype-katex";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
+import type { Schema as RehypeSanitizeSchema } from "hast-util-sanitize";
 
 type Props = {
   content: string;
   className?: string;
 };
+
+const mathTagNames = [
+  "span",
+  "div",
+  "math",
+  "semantics",
+  "mrow",
+  "mi",
+  "mo",
+  "mn",
+  "msup",
+  "msub",
+  "msubsup",
+  "mfrac",
+  "msqrt",
+  "mroot",
+  "mover",
+  "munder",
+  "munderover",
+  "mtable",
+  "mtr",
+  "mlabeledtr",
+  "mtd",
+  "mstyle",
+  "mspace",
+  "mpadded",
+  "mphantom",
+  "menclose",
+  "maction",
+  "mtext",
+  "annotation",
+];
+
+const sanitizeSchema = {
+  ...defaultSchema,
+  tagNames: Array.from(new Set([...(defaultSchema as any).tagNames || [], ...mathTagNames])),
+  attributes: {
+    ...defaultSchema.attributes,
+    code: [...(defaultSchema.attributes?.code || []), "className"],
+    pre: [...(defaultSchema.attributes?.pre || []), "className"],
+    span: [...(defaultSchema.attributes?.span || []), "className", "style", "aria-hidden", "role"],
+    div: [...(defaultSchema.attributes?.div || []), "className", "style", "aria-hidden", "role"],
+    math: ["xmlns", "display"],
+    semantics: [...(defaultSchema.attributes?.semantics || []), "className"],
+    mrow: [...(defaultSchema.attributes?.mrow || []), "className"],
+    mi: [...(defaultSchema.attributes?.mi || []), "className"],
+    mo: [...(defaultSchema.attributes?.mo || []), "className"],
+    mn: [...(defaultSchema.attributes?.mn || []), "className"],
+    msup: [...(defaultSchema.attributes?.msup || []), "className"],
+    msub: [...(defaultSchema.attributes?.msub || []), "className"],
+    msubsup: [...(defaultSchema.attributes?.msubsup || []), "className"],
+    mfrac: [...(defaultSchema.attributes?.mfrac || []), "className"],
+    msqrt: [...(defaultSchema.attributes?.msqrt || []), "className"],
+    mroot: [...(defaultSchema.attributes?.mroot || []), "className"],
+    mover: [...(defaultSchema.attributes?.mover || []), "className"],
+    munder: [...(defaultSchema.attributes?.munder || []), "className"],
+    munderover: [...(defaultSchema.attributes?.munderover || []), "className"],
+    mtable: [...(defaultSchema.attributes?.mtable || []), "className"],
+    mtr: [...(defaultSchema.attributes?.mtr || []), "className"],
+    mlabeledtr: [...(defaultSchema.attributes?.mlabeledtr || []), "className"],
+    mtd: [...(defaultSchema.attributes?.mtd || []), "className", "rowspan", "colspan", "style"],
+    mstyle: [...(defaultSchema.attributes?.mstyle || []), "className", "style", "scriptlevel", "display"],
+    mspace: [...(defaultSchema.attributes?.mspace || []), "className", "style", "height", "width", "depth"],
+    mpadded: [...(defaultSchema.attributes?.mpadded || []), "className", "style", "height", "width", "depth", "lspace", "voffset"],
+    mphantom: [...(defaultSchema.attributes?.mphantom || []), "className", "style"],
+    menclose: [...(defaultSchema.attributes?.menclose || []), "className", "notation"],
+    maction: [...(defaultSchema.attributes?.maction || []), "className"],
+    mtext: [...(defaultSchema.attributes?.mtext || []), "className", "style"],
+    annotation: ["encoding"],
+  },
+} as RehypeSanitizeSchema;
 
 export default function MarkdownRenderer({ content, className }: Props) {
   // Extract plain text from React children for copy behavior
@@ -87,17 +159,7 @@ export default function MarkdownRenderer({ content, className }: Props) {
         rehypeSlug,
         [rehypeAutolinkHeadings, { behavior: "append", properties: { className: ["anchor"] } }],
         rehypeKatex,
-        [
-          rehypeSanitize,
-          {
-            ...defaultSchema,
-            attributes: {
-              ...defaultSchema.attributes,
-              code: [...(defaultSchema.attributes?.code || []), "className"],
-              pre: [...(defaultSchema.attributes?.pre || []), "className"],
-            },
-          },
-        ],
+        [rehypeSanitize, sanitizeSchema],
       ]}
       components={{
         h1: ({ children }) => (

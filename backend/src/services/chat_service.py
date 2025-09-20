@@ -6,7 +6,8 @@ import json
 import time
 from datetime import datetime
 
-from ..domain.models import ChatMessage, ChatSession
+from ..domain.models import ChatMessage, ChatSession, MessageRole
+from ..core.config import settings
 from ..core.dependencies import resolve, ISessionRepository, ICacheRepository, IVectorRepository, ILLMAdapter
 
 
@@ -67,7 +68,7 @@ class ChatService:
         messages = self._build_messages(user_id, message, full_context, history)
 
         # Generate response using LLM (non-streaming)
-        response_text = await self.llm_adapter.chat_completion(messages, stream=False)
+        response_text = await self.llm_adapter.chat_completion(messages, stream=False, max_tokens=settings.llm.max_tokens)
 
         # Extract sources from context
         sources = self._extract_sources_from_context(full_context)
@@ -126,7 +127,7 @@ class ChatService:
         messages = self._build_messages(user_id, message, full_context, history)
 
         # We don't rely on provider streaming here; generate once and emit SSE-like final message
-        response_text = await self.llm_adapter.chat_completion(messages, stream=False)
+        response_text = await self.llm_adapter.chat_completion(messages, stream=False, max_tokens=settings.llm.max_tokens)
         payload = json.dumps({
             "type": "final",
             "content": response_text
@@ -134,13 +135,33 @@ class ChatService:
         yield "event: final\n"
         yield f"data: {payload}\n\n"
 
-        # Note: We can't save to session during streaming as we don't have the full response yet
-        # This would need to be handled by the caller
+        # Persist after emitting to avoid blocking the UI
+        if session_id:
+            try:
+                user_msg = ChatMessage(role=MessageRole.USER, content=message)
+                await self.session_repo.add_message_to_session(session_id, user_id, user_msg)
+                assistant_msg = ChatMessage(role=MessageRole.ASSISTANT, content=response_text)
+                await self.session_repo.add_message_to_session(session_id, user_id, assistant_msg)
+            except Exception:
+                pass
 
     async def _get_session_history(self, user_id: str, session_id: str) -> List[Dict]:
-        """Get conversation history for a session"""
-        # This will be implemented when we have session management in repositories
-        return []
+        """Get conversation history for a session for feeding the LLM."""
+        try:
+            messages = await self.session_repo.get_session_messages(session_id, user_id, limit=200)
+            history: List[Dict] = []
+            for m in messages:
+                role_val = getattr(m.role, 'value', None)
+                role_str = role_val if isinstance(role_val, str) else str(m.role)
+                if role_str not in ("user", "assistant", "system"):
+                    role_str = "user"
+                history.append({
+                    "role": role_str,
+                    "content": m.content
+                })
+            return history
+        except Exception:
+            return []
 
     async def _get_rag_context(self, message: str, user_id: str) -> str:
         """Get relevant context from RAG system.
@@ -269,6 +290,12 @@ Guidelines:
         user_message: str,
         assistant_response: str
     ):
-        """Save the conversation turn to session"""
-        # This will be implemented when we have proper session management
-        pass
+        """Save the conversation turn to Redis-backed session history."""
+        try:
+            user_msg = ChatMessage(role=MessageRole.USER, content=user_message)
+            await self.session_repo.add_message_to_session(session_id, user_id, user_msg)
+
+            assistant_msg = ChatMessage(role=MessageRole.ASSISTANT, content=assistant_response)
+            await self.session_repo.add_message_to_session(session_id, user_id, assistant_msg)
+        except Exception:
+            return

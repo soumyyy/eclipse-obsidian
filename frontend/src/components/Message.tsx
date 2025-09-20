@@ -39,6 +39,13 @@ export default function Message({ role, content, attachments, sources, stickyTop
       // 4) If we have an odd number of fences, temporarily close to stabilize rendering
       const tickCount = (txt.match(/```/g) || []).length;
       if (tickCount % 2 === 1) txt = txt + "\n```\n";
+
+      // Convert math/latex fenced blocks to KaTeX-friendly display math
+      // ```math\n...\n```  ->  $$...$$
+      // ```latex\n...\n``` ->  $$...$$
+      txt = txt.replace(/```(?:math|latex)\s+([\s\S]*?)```/gi, (_m, p1) => `\n\n$$${p1}\n$$\n\n`);
+      // Also handle fences where content starts immediately after language without newline
+      txt = txt.replace(/```(?:math|latex)\s*```/gi, "");
     } catch {}
     return txt;
   }, [content, isUser]);

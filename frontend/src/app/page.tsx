@@ -19,6 +19,7 @@ import { ChatMessage, ChatSession, RawSession } from "@/types/chat";
 
 export default function Home() {
   const STORAGE_KEY = "eclipse_chat_messages";
+  const sessionCacheKey = (sid: string) => `eclipse_session_history_${sid}`;
 
   // Use the chat hook for all chat-related state and logic
   const {
@@ -52,26 +53,6 @@ export default function Home() {
     }
   }, [input]);
   
-  // Generate session ID in backend-compatible format
-  const [sessionId] = useState<string>(() => {
-    try {
-      // Check if we have an existing session ID
-      const existing = (typeof window !== 'undefined' && localStorage.getItem('eclipse_session_id')) || '';
-      if (existing) return existing;
-      
-      // Generate backend-compatible session ID
-      const deterministicId = `session_${Math.floor(Date.now() / 1000)}`;
-      
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('eclipse_session_id', deterministicId);
-      }
-      return deterministicId;
-    } catch {
-      // Fallback to time-based ID
-      return `session_${Math.floor(Date.now() / 1000)}`;
-    }
-  });
-  
   // Refs
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -85,16 +66,94 @@ export default function Home() {
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
 
-  const [activeSession, setActiveSession] = useState<string>(sessionId);
+  const [activeSession, setActiveSession] = useState<string>('');
   const [showTasks, setShowTasks] = useState(false);
   const [chatSidebarOpen, setChatSidebarOpen] = useState(false);
   const [prefetchedSessions, setPrefetchedSessions] = useState<ChatSession[]>([]);
+  const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const [isClient, setIsClient] = useState(false);
   const [creatingSession, setCreatingSession] = useState(false);
 
 
   const [healthy, setHealthy] = useState<boolean | null>(null);
   const [refreshSidebar, setRefreshSidebar] = useState(0);
+  const isSwitchingRef = useRef(false);
+  const bootstrapCreatingRef = useRef(false);
+
+  const setActiveSessionId = useCallback((sessionIdValue: string) => {
+    setActiveSession(sessionIdValue);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('eclipse_session_id', sessionIdValue);
+      } catch {}
+    }
+  }, []);
+
+  const registerSession = useCallback(async (title: string) => {
+    const response = await fetch(`${getBackendUrl()}/api/sessions`, {
+      method: "POST",
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': process.env.NEXT_PUBLIC_BACKEND_TOKEN || ''
+      },
+      body: JSON.stringify({
+        user_id: "soumya",
+        title
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to register session: ${response.status}`);
+    }
+
+    const data = await response.json();
+    const newId = data?.session?.id ? String(data.session.id) : '';
+    if (!newId) {
+      throw new Error('Backend did not return a session id');
+    }
+
+    return newId;
+  }, []);
+
+  const handleSessionRegistered = useCallback((sessionIdValue: string) => {
+    setActiveSessionId(sessionIdValue);
+    setRefreshSidebar(prev => prev + 1);
+  }, [setActiveSessionId]);
+
+  const ensureActiveSession = useCallback(async () => {
+    if (activeSession) {
+      return activeSession;
+    }
+
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem('eclipse_session_id');
+        if (stored) {
+          setActiveSessionId(stored);
+          return stored;
+        }
+      } catch {}
+    }
+
+    if (bootstrapCreatingRef.current) {
+      return '';
+    }
+
+    bootstrapCreatingRef.current = true;
+    try {
+      const fallbackTitle = `New Chat ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      const newId = await registerSession(fallbackTitle);
+      handleSessionRegistered(newId);
+      setMessages([]);
+      setPendingFiles([]);
+      return newId;
+    } catch (error) {
+      console.error("Error ensuring active session:", error);
+      return '';
+    } finally {
+      bootstrapCreatingRef.current = false;
+    }
+  }, [activeSession, registerSession, handleSessionRegistered, setActiveSessionId, setMessages, setPendingFiles]);
 
   // Task management integration
   const {
@@ -110,8 +169,19 @@ export default function Home() {
   // Initialize component on mount
   useEffect(() => {
     setIsClient(true);
-    inputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (!isClient || !activeSession) return;
+    try {
+      const cached = localStorage.getItem(sessionCacheKey(activeSession));
+      if (cached) {
+        const parsed = JSON.parse(cached) as ChatMessage[];
+        if (Array.isArray(parsed) && parsed.length) setMessages(parsed);
+      }
+    } catch {}
+    inputRef.current?.focus();
+  }, [isClient, activeSession, setMessages]);
 
   const createNewChatSession = useCallback(async () => {
     try {
@@ -121,60 +191,52 @@ export default function Home() {
       setMessages([]);
       setPendingFiles([]);
 
-      // Generate session ID in backend-compatible format
-      const newSessionId = `session_${Math.floor(Date.now() / 1000)}`;
-
       // Generate a default title that will be updated after first message
       const defaultTitle = `New Chat ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      const newId = await registerSession(defaultTitle);
+      handleSessionRegistered(newId);
 
-      const response = await fetch(`${getBackendUrl()}/api/sessions`, {
-        method: "POST",
-        headers: {
-          'Content-Type': 'application/json',
-          'X-API-Key': process.env.NEXT_PUBLIC_BACKEND_TOKEN || ''
-        },
-        body: JSON.stringify({
-          user_id: "soumya",
-          title: defaultTitle,
-          session_id: newSessionId
-        })
-      });
-
-      if (response.ok) {
-        await response.json();
-        setActiveSession(newSessionId);
-
-        // Store new session ID in localStorage for persistence (only on client)
-        if (isClient) {
-          localStorage.setItem('eclipse_session_id', newSessionId);
-        }
-
-        // Trigger sidebar refresh to show new session
-        setRefreshSidebar(prev => prev + 1);
-
-        inputRef.current?.focus();
-      }
+      inputRef.current?.focus();
+      return newId;
     } catch (error) {
       console.error("Error creating new session:", error);
+      return undefined;
     } finally {
       setCreatingSession(false);
     }
-  }, [isClient, setMessages, setPendingFiles]);
+  }, [registerSession, handleSessionRegistered, setMessages, setPendingFiles]);
 
   const handleSessionSelect = async (sessionId: string, prefetchedMessages?: ChatMessage[]) => {
-    // Clear current session context to prevent bleeding
-    setMessages([]);
+    isSwitchingRef.current = true;
+    // Reset file attachments only
     setPendingFiles([]);
 
-    setActiveSession(sessionId);
+    setActiveSessionId(sessionId);
 
-    // Use prefetched messages if available (instant loading)
+    // 1) Prefer prefetched messages (instant)
     if (prefetchedMessages && prefetchedMessages.length > 0) {
       setMessages(prefetchedMessages);
-      return;
+    } else {
+      // 2) Try local cache per session for instant load
+      try {
+        const cached = localStorage.getItem(sessionCacheKey(sessionId));
+        if (cached) {
+          const parsed = JSON.parse(cached) as ChatMessage[];
+          if (Array.isArray(parsed) && parsed.length) {
+            setMessages(parsed);
+          } else {
+            // If no cache, clear to avoid mixing contexts
+            setMessages([]);
+          }
+        } else {
+          setMessages([]);
+        }
+      } catch {
+        setMessages([]);
+      }
     }
 
-    // Load session history from Redis (fallback for non-prefetched sessions)
+    // 3) Fetch fresh from API in background and update cache
     try {
       const response = await fetch(`/api/sessions/${sessionId}/history?user_id=soumya`);
       if (response.ok) {
@@ -186,9 +248,13 @@ export default function Home() {
           formatted: true
         }));
         setMessages(historyMessages);
+        try { localStorage.setItem(sessionCacheKey(sessionId), JSON.stringify(historyMessages)); } catch {}
       }
     } catch (error) {
       console.error("Error loading session history:", error);
+    } finally {
+      // Allow saving again once session switch flow completes
+      isSwitchingRef.current = false;
     }
   };
 
@@ -205,6 +271,8 @@ export default function Home() {
   // Load data and initialize on mount
   useEffect(() => {
     if (!isClient) return;
+
+    setSessionsLoaded(false);
 
     // Load persisted messages
     try {
@@ -229,24 +297,68 @@ export default function Home() {
           is_active: Boolean(s.is_active),
         }));
         setPrefetchedSessions(sessions);
-
+        try {
           localStorage.setItem("eclipse_chat_sessions_cache", JSON.stringify({
-          sessions, timestamp: Date.now()
+            sessions,
+            timestamp: Date.now()
           }));
+        } catch {}
       } catch {}
+      finally {
+        setSessionsLoaded(true);
+      }
     })();
 
     // Focus input
     inputRef.current?.focus();
-  }, [isClient, setMessages]);
+  }, [isClient, setMessages, refreshSidebar]);
 
-  // Persist messages on change
+  useEffect(() => {
+    if (!isClient || !sessionsLoaded) return;
+
+    if (prefetchedSessions.length === 0) {
+      if (!activeSession && !bootstrapCreatingRef.current) {
+        void ensureActiveSession();
+      }
+      return;
+    }
+
+    const availableIds = new Set(prefetchedSessions.map(session => session.id));
+
+    let storedId: string | null = null;
+    if (typeof window !== 'undefined') {
+      try {
+        storedId = localStorage.getItem('eclipse_session_id');
+      } catch {}
+    }
+
+    if (storedId && availableIds.has(storedId)) {
+      if (activeSession !== storedId) {
+        setActiveSessionId(storedId);
+      }
+      return;
+    }
+
+    if (activeSession && availableIds.has(activeSession)) {
+      return;
+    }
+
+    const fallback = prefetchedSessions[0]?.id;
+    if (fallback) {
+      setActiveSessionId(fallback);
+    }
+  }, [prefetchedSessions, isClient, sessionsLoaded, activeSession, ensureActiveSession, setActiveSessionId]);
+
+  // Persist messages on change (per-session cache only)
   useEffect(() => {
     if (!isClient) return;
+    if (isSwitchingRef.current) return; // avoid saving under wrong session during switch
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+      if (activeSession) {
+        localStorage.setItem(sessionCacheKey(activeSession), JSON.stringify(messages));
+      }
     } catch {}
-  }, [messages, isClient]);
+  }, [messages, isClient, activeSession]);
   
   // Check health on mount
   useEffect(() => {
@@ -410,10 +522,18 @@ export default function Home() {
     setIsSendingMessage(true);
 
     try {
+      let targetSession = activeSession;
+      if (!targetSession) {
+        targetSession = await ensureActiveSession();
+        if (!targetSession) {
+          return;
+        }
+      }
+
       // Call the hook's sendMessage function (handles task extraction and session title updates)
       await sendChatMessage(
         userMessage,
-        activeSession,
+        targetSession,
         extractTaskCandidates,
         smoothScrollToBottom,
         listRef as React.RefObject<HTMLDivElement>

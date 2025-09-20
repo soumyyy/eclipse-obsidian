@@ -4,14 +4,11 @@ Session management routes for Eclipse Backend
 Handles chat session creation, retrieval, updates, and deletion.
 """
 
-from fastapi import APIRouter, HTTPException, Depends, Body
-from typing import Optional, List, Dict, Any
-from datetime import datetime
+from fastapi import APIRouter, HTTPException, Body
 
 from ...core.dependencies import resolve
 from ...core.dependencies import ISessionService
-from ...domain.models import ChatSession, SessionCreateRequest, SessionUpdateRequest, SessionHistoryResponse
-from ...core.config import settings
+from ...domain.models import SessionCreateRequest
 from pydantic import BaseModel
 
 router = APIRouter(prefix="", tags=["sessions"])
@@ -19,15 +16,6 @@ router = APIRouter(prefix="", tags=["sessions"])
 class SessionTitleUpdateRequest(BaseModel):
     title: str
     user_id: str = "soumya"
-
-
-def require_api_key(api_key: Optional[str] = None):
-    """Validate API key if provided in settings."""
-    if settings.backend_api_key and api_key != settings.backend_api_key:
-        raise HTTPException(status_code=401, detail="Invalid API key")
-    return api_key
-
-
 @router.get("/api/sessions")
 async def get_sessions(user_id: str = "soumya"):
     """Get all chat sessions for a user."""
@@ -57,8 +45,7 @@ async def get_sessions(user_id: str = "soumya"):
 
 @router.post("/api/sessions")
 async def create_session(
-    payload: SessionCreateRequest = Body(default=SessionCreateRequest()),
-    session_id: Optional[str] = None
+    payload: SessionCreateRequest = Body(default=SessionCreateRequest())
 ):
     """Create a new chat session."""
     session_service: ISessionService = resolve(ISessionService)
@@ -69,10 +56,6 @@ async def create_session(
             user_id=payload.user_id,
             title=payload.title
         )
-
-        # Override session ID if provided
-        if session_id:
-            session.id = session_id
 
         return {
             "ok": True,
@@ -97,7 +80,7 @@ async def delete_session(session_id: str, user_id: str = "soumya"):
     session_service: ISessionService = resolve(ISessionService)
 
     try:
-        success = await session_service.delete_session(session_id)
+        success = await session_service.delete_session(session_id, user_id)
 
         if not success:
             raise HTTPException(status_code=404, detail="Session not found")
@@ -121,18 +104,19 @@ async def get_session_history(
 
     try:
         # Get session messages
-        messages = await session_service.get_session_messages(session_id, limit=limit)
+        messages = await session_service.get_session_messages(session_id, user_id=user_id, limit=limit)
 
         # Get session info
-        session = await session_service.get_session(session_id)
+        session = await session_service.get_session(session_id, user_id)
         if not session:
             raise HTTPException(status_code=404, detail="Session not found")
 
         # Convert messages to dict format
         message_list = []
         for msg in messages:
+            role_value = getattr(msg.role, "value", msg.role)
             message_list.append({
-                "role": msg.role,
+                "role": role_value,
                 "content": msg.content,
                 "timestamp": msg.timestamp.isoformat()
             })
@@ -167,25 +151,10 @@ async def update_session_title(
 
     try:
         # Update session title
-        success = await session_service.update_session_title(session_id, request.title)
+        success = await session_service.update_session_title(session_id, request.title, user_id=request.user_id)
 
         if not success:
-            # Try to auto-create session if it doesn't exist (fallback)
-            session = await session_service.get_session(session_id)
-            if not session:
-                # Auto-create session
-                new_session = await session_service.create_session(
-                    user_id=request.user_id,
-                    title=request.title
-                )
-                new_session.id = session_id  # Override with provided ID
-                return {
-                    "ok": True,
-                    "message": "Session auto-created and title updated",
-                    "session_id": session_id
-                }
-            else:
-                raise HTTPException(status_code=404, detail="Session not found")
+            raise HTTPException(status_code=404, detail="Session not found")
 
         return {
             "ok": True,

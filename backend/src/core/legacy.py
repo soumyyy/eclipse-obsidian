@@ -87,18 +87,23 @@ def fetch_repo_snapshot():
         return "./vault"  # Fallback
 
 
-def cerebras_chat(messages: List[Dict], temperature: float = 0.7, max_tokens: int = 1000):
-    """Legacy chat function for backward compatibility."""
+async def cerebras_chat(messages: List[Dict], temperature: float = 0.7, max_tokens: int = 1000):
+    """Legacy async chat function for backward compatibility."""
     try:
         from ..interfaces.llm_adapter import LLMAdapterFactory
 
         adapter = LLMAdapterFactory.get_default_adapter()
-        response = adapter.generate_response(
+        response_text = await adapter.chat_completion(
             messages=messages,
             temperature=temperature,
-            max_tokens=max_tokens
+            max_tokens=max_tokens,
+            stream=False
         )
-        return response
+        return {
+            "reply": response_text,
+            "sources": [],
+            "tools_used": []
+        }
 
     except Exception as e:
         print(f"⚠️  Chat function warning: {e}")

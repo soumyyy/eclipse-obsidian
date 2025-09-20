@@ -54,6 +54,9 @@ class LLMConfig(BaseSettings):
     openai_api_key: Optional[str] = Field(default=None, env="OPENAI_API_KEY")
     openai_model: str = Field(default="gpt-4", env="OPENAI_MODEL")
 
+    # Generation controls
+    max_tokens: int = Field(default=3072, env="LLM_MAX_TOKENS")
+
     class Config:
         env_file = ".env"
         case_sensitive = False

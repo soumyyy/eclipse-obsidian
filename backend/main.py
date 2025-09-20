@@ -190,7 +190,7 @@ def create_application() -> FastAPI:
                             {"role": "user", "content": "ping"}
                         ]
                         # Fire-and-forget minimal call
-                        _ = cerebras_chat(ping_msgs, temperature=0.0, max_tokens=2)
+                        await cerebras_chat(ping_msgs, temperature=0.0, max_tokens=2)
                     except Exception:
                         pass
 
