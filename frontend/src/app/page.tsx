@@ -11,7 +11,7 @@ import HUD from "@/components/HUD";
 import TasksPanel from "@/components/TasksPanel";
 import ChatSidebar from "@/components/ChatSidebar";
 
-import { ArrowRight, Paperclip, Mic, MessageSquarePlus } from "lucide-react";
+import { ArrowRight, Paperclip, Mic } from "lucide-react";
 import FileIcon from "@/components/FileIcon";
 import { ChatMessage, ChatSession, RawSession } from "@/types/chat";
 

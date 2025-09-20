@@ -87,8 +87,13 @@ body {
 .prose :where(code):not(:where(pre *)) { background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 4px; }
 .prose pre { background: #0a0a0a; color: white; padding: 12px; border-radius: 8px; overflow: auto; }
 
+/* KaTeX styling so math fits the dark theme */
+.katex { color: rgba(255,255,255,0.95); font-size: 0.96rem; }
+.katex .mord, .katex .mop, .katex .mbin, .katex .mrel { color: inherit; }
+.katex-display { margin: 0.75rem 0; text-align: left; }
+
 /* Scrollbar styling */
-*::-webkit-scrollbar { width: 12px; }
+*::-webkit-scrollbar { width: 8px; }
 *::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); border-radius: 6px; }
 *::-webkit-scrollbar-thumb {
   background-color: rgba(255,255,255,0.4);

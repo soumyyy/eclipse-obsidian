@@ -41,11 +41,39 @@ export default function Message({ role, content, attachments, sources, stickyTop
       if (tickCount % 2 === 1) txt = txt + "\n```\n";
 
       // Convert math/latex fenced blocks to KaTeX-friendly display math
-      // ```math\n...\n```  ->  $$...$$
-      // ```latex\n...\n``` ->  $$...$$
-      txt = txt.replace(/```(?:math|latex)\s+([\s\S]*?)```/gi, (_m, p1) => `\n\n$$${p1}\n$$\n\n`);
+      // ```math\n...\n```  ->  $$\n...\n$$
+      // ```latex\n...\n``` ->  $$\n...\n$$
+      txt = txt.replace(/```(?:math|latex)\s+([\s\S]*?)```/gi, (_m, p1) => {
+        const body = (p1 || "").trim();
+        if (!body) return "";
+        return `\n\n$$\n${body}\n$$\n\n`;
+      });
       // Also handle fences where content starts immediately after language without newline
       txt = txt.replace(/```(?:math|latex)\s*```/gi, "");
+      // Normalize standalone $$ expressions to block form
+      txt = txt.replace(/\$\$\s*([^$]+?)\s*\$\$/gs, (_m, p1) => {
+        const body = (p1 || "").trim();
+        if (!body) return "";
+        return `\n\n$$\n${body}\n$$\n\n`;
+      });
+      // Convert escaped \[ ... \] blocks to display math
+      txt = txt.replace(/\\\[\s*([\s\S]*?)\s*\\\]/g, (_m, p1) => {
+        const body = (p1 || "").trim();
+        if (!body) return "";
+        return `\n\n$$\n${body}\n$$\n\n`;
+      });
+      // Convert escaped \( ... \) to inline math
+      txt = txt.replace(/\\\(\s*([\s\S]*?)\s*\\\)/g, (_m, p1) => {
+        const body = (p1 || "").trim();
+        if (!body) return "";
+        return ` $${body}$ `;
+      });
+      // Convert bracket-wrapped math blocks (common LLM output) to display math
+      txt = txt.replace(/(^|\n)\s*\[\s*(?:\n)?([\s\S]*?)(?:\n)?\s*\](?=\s*(\n|$))/g, (match, prefix, inner) => {
+        const content = (inner || "").trim();
+        if (!content || !content.includes('\\')) return match;
+        return `${prefix}\n\n$$\n${content}\n$$\n\n`;
+      });
     } catch {}
     return txt;
   }, [content, isUser]);

@@ -12,6 +12,7 @@ import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import type { Schema as RehypeSanitizeSchema } from "hast-util-sanitize";
+import renderMathInElement from "katex/contrib/auto-render";
 
 type Props = {
   content: string;
@@ -50,11 +51,13 @@ const mathTagNames = [
   "annotation",
 ];
 
-const sanitizeSchema = {
-  ...defaultSchema,
-  tagNames: Array.from(new Set([...(defaultSchema as any).tagNames || [], ...mathTagNames])),
+const baseSanitizeSchema = defaultSchema as unknown as RehypeSanitizeSchema;
+
+const sanitizeSchema: RehypeSanitizeSchema = {
+  ...baseSanitizeSchema,
+  tagNames: Array.from(new Set([...(baseSanitizeSchema.tagNames || []), ...mathTagNames])),
   attributes: {
-    ...defaultSchema.attributes,
+    ...(baseSanitizeSchema.attributes || {}),
     code: [...(defaultSchema.attributes?.code || []), "className"],
     pre: [...(defaultSchema.attributes?.pre || []), "className"],
     span: [...(defaultSchema.attributes?.span || []), "className", "style", "aria-hidden", "role"],
@@ -87,9 +90,31 @@ const sanitizeSchema = {
     mtext: [...(defaultSchema.attributes?.mtext || []), "className", "style"],
     annotation: ["encoding"],
   },
+  allowDataAttributes: true,
 } as RehypeSanitizeSchema;
 
 export default function MarkdownRenderer({ content, className }: Props) {
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (!containerRef.current) return;
+    try {
+      renderMathInElement(containerRef.current, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "$", right: "$", display: false },
+          { left: "\\[", right: "\\]", display: true },
+          { left: "\\(", right: "\\)", display: false },
+        ],
+        throwOnError: false,
+        strict: "ignore",
+        trust: true,
+        ignoredClasses: ["katex"],
+      });
+    } catch (err) {
+      console.error("KaTeX auto-render error", err);
+    }
+  }, [content]);
   // Extract plain text from React children for copy behavior
   const extractText = (node: unknown): string => {
     if (node == null) return "";
@@ -134,14 +159,15 @@ export default function MarkdownRenderer({ content, className }: Props) {
     );
   };
   return (
-    <ReactMarkdown
+    <div ref={containerRef}>
+      <ReactMarkdown
       className={
         className ||
         [
           "prose prose-invert prose-sm max-w-none",
           // Tables
-          "[&_table]:my-0 [&_table]:mt-0 [&_table]:mb-0 [&_th]:pl-3 sm:[&_th]:pl-6 [&_th]:pr-3 sm:[&_th]:pr-6 [&_td]:pl-3 sm:[&_td]:pl-6 [&_td]:pr-3 sm:[&_td]:pr-6",
-          "[&_tbody_tr:nth-child(odd)]:bg-white/5 [&_tbody_tr:hover]:bg-white/10",
+          "[&_table]:my-0 [&_table]:mt-0 [&_table]:mb-0 [&_tbody_tr:nth-child(odd)]:bg-white/5/40 [&_tbody_tr:hover]:bg-white/15/40",
+          "[&_thead]:bg-white/10/50 [&_thead]:backdrop-blur-sm",
           // Heading anchors
           "[&_a.anchor]:ml-2 [&_a.anchor]:text-white/30 hover:[&_a.anchor]:text-white/60",
           // Remove background/padding from code inside pre blocks
@@ -149,9 +175,9 @@ export default function MarkdownRenderer({ content, className }: Props) {
         ].join(" ")
       }
       remarkPlugins={[
+        remarkMath,
         remarkGfm,
         remarkBreaks,
-        remarkMath,
         remarkSmartypants,
         [remarkExternalLinks, { target: "_blank", rel: ["noopener", "noreferrer"] }],
       ]}
@@ -229,14 +255,16 @@ export default function MarkdownRenderer({ content, className }: Props) {
           </a>
         ),
         table: ({ children }) => (
-          <div className="overflow-x-auto my-2 sm:my-3">
-            <table className="min-w-full border-collapse border border-white/20 rounded-lg overflow-hidden">
-              {children}
-            </table>
+          <div className="relative my-3 sm:my-4 overflow-x-auto">
+            <div className="rounded-2xl border border-white/15 bg-white/5/50 backdrop-blur-xl shadow-lg">
+              <table className="min-w-full border-collapse text-left">
+                {children}
+              </table>
+            </div>
           </div>
         ),
         th: ({ children }) => (
-          <th className="text-xs sm:text-sm font-bold text-white bg-white/10 px-2 sm:px-3 py-2 border border-white/20 text-left sticky top-0 z-10">
+          <th className="text-[0.7rem] sm:text-xs font-semibold tracking-[0.15em] text-white/85 bg-white/10/90 px-3 sm:px-4 py-2.5 border-b border-white/15 text-left uppercase sticky top-0 z-10 first:pl-5 sm:first:pl-7">
             {children}
           </th>
         ),
@@ -249,8 +277,8 @@ export default function MarkdownRenderer({ content, className }: Props) {
               .map(l => l.replace(/^([\-*•])\s+/, '').trim())
               .filter(Boolean);
             return (
-              <td className="text-xs sm:text-sm text-white/90 px-2 sm:px-3 py-2 border border-white/20 align-top">
-                <ul className="list-disc list-inside space-y-1">
+              <td className="text-xs sm:text-sm text-white/90 px-3 sm:px-4 py-2.5 border-b border-white/12 align-top first:pl-5 sm:first:pl-7">
+                <ul className="list-disc list-inside space-y-1 pl-4">
                   {items.map((it, idx) => (
                     <li key={idx}>{it}</li>
                   ))}
@@ -260,8 +288,8 @@ export default function MarkdownRenderer({ content, className }: Props) {
           }
           // Otherwise, preserve newlines
           return (
-            <td className="text-xs sm:text-sm text-white/90 px-2 sm:px-3 py-2 border border-white/20">
-              <div className="whitespace-pre-wrap">{children}</div>
+            <td className="text-xs sm:text-sm text-white/90 px-3 sm:px-4 py-2.5 border-b border-white/12 first:pl-5 sm:first:pl-7">
+              <div className="whitespace-pre-wrap leading-6">{children}</div>
             </td>
           );
         },
@@ -269,8 +297,9 @@ export default function MarkdownRenderer({ content, className }: Props) {
         em: ({ children }) => <em className="italic text-white/80">{children}</em>,
         hr: () => <hr className="border-white/20 my-3 sm:my-4" />,
       }}
-    >
-      {content}
-    </ReactMarkdown>
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
   );
 }
