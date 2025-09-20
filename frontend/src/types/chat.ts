@@ -1,9 +1,12 @@
 export interface ChatMessage {
+  id?: string;
   role: "user" | "assistant" | "system";
   content: string;
   sources?: { path: string; score: number }[];
   formatted?: boolean;
   attachments?: { name: string; type: string }[];
+  seq?: number;
+  client_message_id?: string;
 }
 
 export interface ChatSession {
@@ -13,6 +16,8 @@ export interface ChatSession {
   created_at: string;
   message_count: number;
   is_active: boolean;
+  status?: string;
+  version?: number;
 }
 
 export interface RawSession {
@@ -22,6 +27,8 @@ export interface RawSession {
   created_at?: string;
   message_count?: number | string;
   is_active?: boolean | number | string;
+  status?: string;
+  version?: number | string;
 }
 
 export interface TaskCandidate {

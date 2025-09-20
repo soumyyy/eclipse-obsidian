@@ -237,13 +237,14 @@ def create_service_factory():
 def create_repository_factory():
     """Create and configure the repository factory."""
     from ..infrastructure.database.sqlite_repo import SQLiteMemoryRepository, SQLiteTaskRepository
-    from ..infrastructure.cache.redis_repo import RedisSessionRepository, RedisCacheRepository
+    from ..infrastructure.cache.hybrid_session_repository import HybridSessionRepository
+    from ..infrastructure.cache.redis_repo import RedisCacheRepository
     from ..infrastructure.vector_db.faiss_repo import FAISSSearchRepository
 
     # Register repositories
     register_service(IMemoryRepository, SQLiteMemoryRepository)
     register_service(ITaskRepository, SQLiteTaskRepository)
-    register_service(ISessionRepository, RedisSessionRepository)
+    register_service(ISessionRepository, HybridSessionRepository)
     register_service(ICacheRepository, RedisCacheRepository)
     register_service(IVectorRepository, FAISSSearchRepository)
 

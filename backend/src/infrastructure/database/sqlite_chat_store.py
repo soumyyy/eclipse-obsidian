@@ -114,6 +114,49 @@ class SQLiteChatStore:
                     ON sessions(user_id, updated_at DESC)
                     """
                 )
+
+                # Ensure new columns exist for forward compatibility
+                session_columns = {
+                    row[1]
+                    for row in cursor.execute("PRAGMA table_info('sessions')").fetchall()
+                }
+                session_alter_statements = []
+                if "status" not in session_columns:
+                    session_alter_statements.append("ALTER TABLE sessions ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
+                if "version" not in session_columns:
+                    session_alter_statements.append("ALTER TABLE sessions ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
+                if "next_seq" not in session_columns:
+                    session_alter_statements.append("ALTER TABLE sessions ADD COLUMN next_seq INTEGER NOT NULL DEFAULT 1")
+                if "message_count" not in session_columns:
+                    session_alter_statements.append("ALTER TABLE sessions ADD COLUMN message_count INTEGER NOT NULL DEFAULT 0")
+                if "last_message" not in session_columns:
+                    session_alter_statements.append("ALTER TABLE sessions ADD COLUMN last_message TEXT")
+                if "archived_at" not in session_columns:
+                    session_alter_statements.append("ALTER TABLE sessions ADD COLUMN archived_at TEXT")
+                if "deleted_at" not in session_columns:
+                    session_alter_statements.append("ALTER TABLE sessions ADD COLUMN deleted_at TEXT")
+                for statement in session_alter_statements:
+                    try:
+                        cursor.execute(statement)
+                    except sqlite3.OperationalError:
+                        pass
+
+                message_columns = {
+                    row[1]
+                    for row in cursor.execute("PRAGMA table_info('chat_messages')").fetchall()
+                }
+                message_alter_statements = []
+                if "client_message_id" not in message_columns:
+                    message_alter_statements.append("ALTER TABLE chat_messages ADD COLUMN client_message_id TEXT")
+                if "metadata" not in message_columns:
+                    message_alter_statements.append("ALTER TABLE chat_messages ADD COLUMN metadata TEXT")
+                if "deleted_at" not in message_columns:
+                    message_alter_statements.append("ALTER TABLE chat_messages ADD COLUMN deleted_at TEXT")
+                for statement in message_alter_statements:
+                    try:
+                        cursor.execute(statement)
+                    except sqlite3.OperationalError:
+                        pass
         except Exception as exc:
             logger.error(f"Failed to initialise chat store: {exc}")
             raise DatabaseException(f"Failed to initialise chat store: {exc}")
@@ -438,4 +481,3 @@ class SQLiteChatStore:
             messages = [self._row_to_message(row) for row in rows]
             messages.reverse()
             return messages
-

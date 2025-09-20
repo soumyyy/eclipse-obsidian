@@ -19,6 +19,8 @@ interface ChatSession {
   created_at: string;
   message_count: number;
   is_active: boolean;
+  status?: string;
+  version?: number;
 }
 
 interface ChatSidebarProps {

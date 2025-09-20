@@ -13,12 +13,14 @@ try:
 except Exception:
     pass
 
+import asyncio
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from src.core.config import settings
+from src.core import bootstrap
 from src.core.logging import get_logger, setup_logging
 from src.core.dependencies import (
     create_service_factory,
@@ -144,61 +146,13 @@ def create_application() -> FastAPI:
         # Ensure data directory exists
         settings.ensure_data_dir()
 
-        # Legacy startup bootstrap logic
-        try:
-            from src.core.legacy import ensure_db, ingest_from_dir, fetch_repo_snapshot, RetrieverManager
-            from src.core.config import DATA_DIR, INDEX_FAISS, DOCS_PKL
-            import os
-            import shutil
+        # Prepare data stores and warm caches
+        bootstrap.prepare_datastores()
+        await bootstrap.ensure_vector_index()
+        await bootstrap.warm_llm_once()
 
-            os.makedirs(DATA_DIR, exist_ok=True)
-            ensure_db()  # create ./data/memory.sqlite and tables if needed
-
-            ref = os.getenv("GITHUB_REF") or os.getenv("GITHUB_BRANCH")
-            use_github = all(os.getenv(k) for k in ("GITHUB_OWNER","GITHUB_REPO","GITHUB_TOKEN")) and bool(ref)
-            index_exists = os.path.exists(INDEX_FAISS) and os.path.exists(DOCS_PKL)
-
-            if not index_exists:
-                if use_github:
-                    tmp = fetch_repo_snapshot()
-                    try:
-                        ingest_from_dir(tmp)
-                    finally:
-                        shutil.rmtree(tmp, ignore_errors=True)
-                else:
-                    # Fallback: build from local vault directory if provided
-                    ingest_from_dir("./vault")
-
-            # Warm retriever (loads FAISS + docs)
-            _ = RetrieverManager.get_retriever_sync()
-            logger.info("Legacy startup bootstrap completed")
-
-        except Exception as e:
-            logger.warning(f"Legacy startup bootstrap warning: {e}")
-
-        # Model warming loop
-        try:
-            import asyncio
-            from src.core.legacy import cerebras_chat
-
-            async def _keep_warm_loop():
-                while True:
-                    try:
-                        await asyncio.sleep(180)  # every 3 minutes
-                        ping_msgs = [
-                            {"role": "system", "content": "You are a helpful assistant. Reply with 'ok'."},
-                            {"role": "user", "content": "ping"}
-                        ]
-                        # Fire-and-forget minimal call
-                        await cerebras_chat(ping_msgs, temperature=0.0, max_tokens=2)
-                    except Exception:
-                        pass
-
-            asyncio.create_task(_keep_warm_loop())
-            logger.info("Model warming loop started")
-
-        except Exception as e:
-            logger.warning(f"Model warming setup warning: {e}")
+        asyncio.create_task(bootstrap.maintain_llm_warmth())
+        logger.info("LLM keep-alive loop scheduled")
 
         # Log configuration
         logger.info("Configuration loaded", extra={

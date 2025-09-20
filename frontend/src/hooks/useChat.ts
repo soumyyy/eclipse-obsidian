@@ -97,22 +97,28 @@ export function useChat() {
 
     // Create user message object
     const userMessageObj: ChatMessage = {
+      id: crypto.randomUUID(),
       role: "user",
       content: userMessage,
       sources: [],
       formatted: true
     };
 
-    // Clear input and add user message only
+    // Clear input and push user message for optimistic UI
     setInput("");
+    let userMessageIndex = -1;
     flushSync(() => {
-      setMessages(prev => [...prev, userMessageObj]);
+      setMessages(prev => {
+        const next = [...prev, userMessageObj];
+        userMessageIndex = next.length - 1;
+        return next;
+      });
     });
     smoothScrollToBottom(600);
 
-    // Extract task candidates for the user message
+    // Extract task candidates for the new user message
     try {
-      await extractTaskCandidates(userMessage, messages.length - 1); // Use user message index
+      await extractTaskCandidates(userMessage, userMessageIndex);
     } catch (error) {
       console.error("Error extracting task candidates:", error);
     }

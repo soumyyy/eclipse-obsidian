@@ -33,6 +33,9 @@ async def get_sessions(user_id: str = "soumya"):
                 "user_id": session.user_id,
                 "message_count": session.message_count,
                 "is_active": session.is_active,
+                "status": session.status,
+                "version": session.version,
+                "last_message": session.last_message,
                 "created_at": session.created_at.isoformat(),
                 "updated_at": session.updated_at.isoformat()
             })
@@ -65,6 +68,9 @@ async def create_session(
                 "user_id": session.user_id,
                 "message_count": session.message_count,
                 "is_active": session.is_active,
+                "status": session.status,
+                "version": session.version,
+                "last_message": session.last_message,
                 "created_at": session.created_at.isoformat(),
                 "updated_at": session.updated_at.isoformat()
             }
@@ -116,6 +122,8 @@ async def get_session_history(
         for msg in messages:
             role_value = getattr(msg.role, "value", msg.role)
             message_list.append({
+                "id": msg.id,
+                "seq": msg.seq,
                 "role": role_value,
                 "content": msg.content,
                 "timestamp": msg.timestamp.isoformat()
@@ -128,6 +136,9 @@ async def get_session_history(
                 "user_id": session.user_id,
                 "message_count": session.message_count,
                 "is_active": session.is_active,
+                "status": session.status,
+                "version": session.version,
+                "last_message": session.last_message,
                 "created_at": session.created_at.isoformat(),
                 "updated_at": session.updated_at.isoformat()
             },

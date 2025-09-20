@@ -89,6 +89,8 @@ export default function Home() {
     }
   }, []);
 
+  const pendingSessionPromiseRef = useRef<Promise<string> | null>(null);
+
   const registerSession = useCallback(async (title: string) => {
     const response = await fetch(`${getBackendUrl()}/api/sessions`, {
       method: "POST",
@@ -120,40 +122,61 @@ export default function Home() {
     setRefreshSidebar(prev => prev + 1);
   }, [setActiveSessionId]);
 
-  const ensureActiveSession = useCallback(async () => {
-    if (activeSession) {
-      return activeSession;
-    }
+  const ensureActiveSession = useCallback(
+    async (options?: { forceNew?: boolean; title?: string }) => {
+      const forceNew = options?.forceNew ?? false;
 
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem('eclipse_session_id');
-        if (stored) {
-          setActiveSessionId(stored);
-          return stored;
+      if (!forceNew && activeSession) {
+        return activeSession;
+      }
+
+      if (!forceNew && typeof window !== 'undefined') {
+        try {
+          const stored = localStorage.getItem('eclipse_session_id');
+          if (stored) {
+            setActiveSessionId(stored);
+            return stored;
+          }
+        } catch {}
+      }
+
+      if (pendingSessionPromiseRef.current) {
+        return pendingSessionPromiseRef.current;
+      }
+
+      if (forceNew) {
+        setActiveSessionId('');
+      }
+
+      bootstrapCreatingRef.current = true;
+      const creationPromise = (async () => {
+        try {
+          const title = options?.title ?? `New Chat ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+          const newId = await registerSession(title);
+          handleSessionRegistered(newId);
+          setMessages([]);
+          setPendingFiles([]);
+          return newId;
+        } catch (error) {
+          console.error("Error ensuring active session:", error);
+          throw error;
+        } finally {
+          bootstrapCreatingRef.current = false;
+          pendingSessionPromiseRef.current = null;
         }
-      } catch {}
-    }
+      })();
 
-    if (bootstrapCreatingRef.current) {
-      return '';
-    }
+      pendingSessionPromiseRef.current = creationPromise;
 
-    bootstrapCreatingRef.current = true;
-    try {
-      const fallbackTitle = `New Chat ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-      const newId = await registerSession(fallbackTitle);
-      handleSessionRegistered(newId);
-      setMessages([]);
-      setPendingFiles([]);
-      return newId;
-    } catch (error) {
-      console.error("Error ensuring active session:", error);
-      return '';
-    } finally {
-      bootstrapCreatingRef.current = false;
-    }
-  }, [activeSession, registerSession, handleSessionRegistered, setActiveSessionId, setMessages, setPendingFiles]);
+      try {
+        const newSessionId = await creationPromise;
+        return newSessionId;
+      } catch {
+        return '';
+      }
+    },
+    [activeSession, registerSession, handleSessionRegistered, setActiveSessionId, setMessages, setPendingFiles]
+  );
 
   // Task management integration
   const {
@@ -186,25 +209,19 @@ export default function Home() {
   const createNewChatSession = useCallback(async () => {
     try {
       setCreatingSession(true);
-
-      // Clear all current context to prevent bleeding
       setMessages([]);
       setPendingFiles([]);
 
-      // Generate a default title that will be updated after first message
-      const defaultTitle = `New Chat ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-      const newId = await registerSession(defaultTitle);
-      handleSessionRegistered(newId);
-
+      const newId = await ensureActiveSession({ forceNew: true });
       inputRef.current?.focus();
-      return newId;
+      return newId || undefined;
     } catch (error) {
       console.error("Error creating new session:", error);
       return undefined;
     } finally {
       setCreatingSession(false);
     }
-  }, [registerSession, handleSessionRegistered, setMessages, setPendingFiles]);
+  }, [ensureActiveSession, setMessages, setPendingFiles]);
 
   const handleSessionSelect = async (sessionId: string, prefetchedMessages?: ChatMessage[]) => {
     isSwitchingRef.current = true;
@@ -294,7 +311,9 @@ export default function Home() {
           last_message: (s.last_message ?? '') as string,
           created_at: (s.created_at ?? new Date().toISOString()) as string,
           message_count: typeof s.message_count === 'number' ? s.message_count : Number(s.message_count ?? 0),
-          is_active: Boolean(s.is_active),
+          is_active: Boolean(s.is_active ?? true),
+          status: (s.status ?? 'active') as string,
+          version: typeof s.version === 'number' ? s.version : Number(s.version ?? 1)
         }));
         setPrefetchedSessions(sessions);
         try {
@@ -523,6 +542,15 @@ export default function Home() {
 
     try {
       let targetSession = activeSession;
+
+      if (pendingSessionPromiseRef.current) {
+        try {
+          targetSession = await pendingSessionPromiseRef.current;
+        } catch {
+          targetSession = '';
+        }
+      }
+
       if (!targetSession) {
         targetSession = await ensureActiveSession();
         if (!targetSession) {

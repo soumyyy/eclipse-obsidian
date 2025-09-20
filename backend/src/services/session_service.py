@@ -34,7 +34,8 @@ class SessionService:
         )
 
         await self.session_repo.create_session(session)
-        return session
+        stored = await self.session_repo.get_session(session_id, user_id)
+        return stored or session
 
     async def get_session(self, session_id: str, user_id: str) -> Optional[ChatSession]:
         """Get a session by ID"""

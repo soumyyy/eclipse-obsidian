@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import orjson
@@ -12,7 +13,7 @@ from ...core.exceptions import DatabaseException
 from ...core.logging import get_logger
 from ...domain.models import ChatMessage, ChatSession, MessageRole
 from ...domain.repositories import ISessionRepository
-from ..database.sqlite_chat_store import SQLiteChatStore
+from ..database.sqlite_chat_store import SQLiteChatStore, _parse_ts
 
 logger = get_logger(__name__)
 
@@ -354,4 +355,3 @@ class HybridSessionRepository(ISessionRepository):
             metadata=metadata if isinstance(metadata, dict) else None,
         )
         return message
-
