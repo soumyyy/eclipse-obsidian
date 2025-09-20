@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   MessageSquare,
-  SquarePlus,
   Trash2,
   X,
   Sparkles
@@ -26,7 +25,7 @@ interface ChatSession {
 interface ChatSidebarProps {
   isOpen: boolean;
   onClose: () => void;
-  onSessionSelect: (sessionId: string, prefetchedMessages?: ChatMessage[]) => void | Promise<void>;
+  onSessionSelect: (sessionId?: string | null, prefetchedMessages?: ChatMessage[]) => void | Promise<void>;
   onCreateSession?: () => Promise<string | undefined>;
   currentSessionId?: string;
   refreshTrigger?: number;
@@ -264,11 +263,12 @@ export default function ChatSidebar({
         }
       }
       
-      if (currentSessionId === sessionId && onCreateSession) {
-        const newId = await onCreateSession();
-        if (newId) {
-          await fetchSessions(true);
-          onSessionSelect(newId);
+      if (currentSessionId === sessionId) {
+        const next = updatedSessions[0];
+        if (next) {
+          onSessionSelect(next.id);
+        } else {
+          onSessionSelect(null);
         }
       }
     } catch (error) {
@@ -374,7 +374,7 @@ export default function ChatSidebar({
         <div className="px-4 sm:px-6 mt-2 pb-3">
           <Button
             onClick={handleCreateSession}
-            disabled={isCreating}
+            disabled={isCreating || !onCreateSession}
             className="w-full h-11 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white font-medium disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isCreating ? (

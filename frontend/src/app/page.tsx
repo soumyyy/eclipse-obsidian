@@ -15,6 +15,19 @@ import { ArrowRight, Paperclip, Mic, MessageSquarePlus } from "lucide-react";
 import FileIcon from "@/components/FileIcon";
 import { ChatMessage, ChatSession, RawSession } from "@/types/chat";
 
+function createOptimisticSession(sessionId: string, title = "New Chat"): ChatSession {
+  return {
+    id: sessionId,
+    title,
+    last_message: "",
+    created_at: new Date().toISOString(),
+    message_count: 0,
+    is_active: true,
+    status: "active",
+    version: 1
+  };
+}
+
 
 
 export default function Home() {
@@ -84,7 +97,11 @@ export default function Home() {
     setActiveSession(sessionIdValue);
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem('eclipse_session_id', sessionIdValue);
+        if (sessionIdValue) {
+          localStorage.setItem('eclipse_session_id', sessionIdValue);
+        } else {
+          localStorage.removeItem('eclipse_session_id');
+        }
       } catch {}
     }
   }, []);
@@ -117,35 +134,55 @@ export default function Home() {
     return newId;
   }, []);
 
-  const handleSessionRegistered = useCallback((sessionIdValue: string) => {
+  const handleSessionRegistered = useCallback((sessionIdValue: string, sessionTitle = "New Chat") => {
+    setPrefetchedSessions(prev => {
+      if (prev.some(session => session.id === sessionIdValue)) {
+        return prev;
+      }
+
+      const optimisticSession = createOptimisticSession(sessionIdValue, sessionTitle);
+      const nextSessions = [optimisticSession, ...prev];
+
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem("eclipse_chat_sessions_cache", JSON.stringify({
+            sessions: nextSessions,
+            timestamp: Date.now()
+          }));
+        } catch {}
+      }
+
+      return nextSessions;
+    });
+
     setActiveSessionId(sessionIdValue);
     setRefreshSidebar(prev => prev + 1);
-  }, [setActiveSessionId]);
+  }, [setActiveSessionId, setPrefetchedSessions]);
 
   const ensureActiveSession = useCallback(
     async (options?: { forceNew?: boolean; title?: string }) => {
       const forceNew = options?.forceNew ?? false;
 
-      if (!forceNew && activeSession) {
-        return activeSession;
-      }
+      if (!forceNew) {
+        if (activeSession) {
+          return activeSession;
+        }
 
-      if (!forceNew && typeof window !== 'undefined') {
-        try {
-          const stored = localStorage.getItem('eclipse_session_id');
-          if (stored) {
-            setActiveSessionId(stored);
-            return stored;
-          }
-        } catch {}
+        if (typeof window !== 'undefined') {
+          try {
+            const stored = localStorage.getItem('eclipse_session_id');
+            if (stored) {
+              setActiveSessionId(stored);
+              return stored;
+            }
+          } catch {}
+        }
+
+        return '';
       }
 
       if (pendingSessionPromiseRef.current) {
         return pendingSessionPromiseRef.current;
-      }
-
-      if (forceNew) {
-        setActiveSessionId('');
       }
 
       bootstrapCreatingRef.current = true;
@@ -153,7 +190,7 @@ export default function Home() {
         try {
           const title = options?.title ?? `New Chat ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
           const newId = await registerSession(title);
-          handleSessionRegistered(newId);
+          handleSessionRegistered(newId, title);
           setMessages([]);
           setPendingFiles([]);
           return newId;
@@ -223,10 +260,17 @@ export default function Home() {
     }
   }, [ensureActiveSession, setMessages, setPendingFiles]);
 
-  const handleSessionSelect = async (sessionId: string, prefetchedMessages?: ChatMessage[]) => {
+  const handleSessionSelect = async (sessionId?: string | null, prefetchedMessages?: ChatMessage[]) => {
     isSwitchingRef.current = true;
     // Reset file attachments only
     setPendingFiles([]);
+
+    if (!sessionId) {
+      setActiveSessionId('');
+      setMessages([]);
+      isSwitchingRef.current = false;
+      return;
+    }
 
     setActiveSessionId(sessionId);
 
@@ -315,13 +359,29 @@ export default function Home() {
           status: (s.status ?? 'active') as string,
           version: typeof s.version === 'number' ? s.version : Number(s.version ?? 1)
         }));
-        setPrefetchedSessions(sessions);
-        try {
-          localStorage.setItem("eclipse_chat_sessions_cache", JSON.stringify({
-            sessions,
-            timestamp: Date.now()
-          }));
-        } catch {}
+
+        let sessionsToPersist: ChatSession[] = sessions;
+        setPrefetchedSessions(prev => {
+          let nextSessions = sessions;
+
+          if (activeSession && !sessions.some(session => session.id === activeSession)) {
+            const existingActive = prev.find(session => session.id === activeSession);
+            const optimistic = existingActive ?? createOptimisticSession(activeSession);
+            nextSessions = [optimistic, ...sessions];
+          }
+
+          sessionsToPersist = nextSessions;
+          return nextSessions;
+        });
+
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem("eclipse_chat_sessions_cache", JSON.stringify({
+              sessions: sessionsToPersist,
+              timestamp: Date.now()
+            }));
+          } catch {}
+        }
       } catch {}
       finally {
         setSessionsLoaded(true);
@@ -330,15 +390,16 @@ export default function Home() {
 
     // Focus input
     inputRef.current?.focus();
-  }, [isClient, setMessages, refreshSidebar]);
+  }, [isClient, setMessages, refreshSidebar, activeSession]);
 
   useEffect(() => {
     if (!isClient || !sessionsLoaded) return;
 
     if (prefetchedSessions.length === 0) {
-      if (!activeSession && !bootstrapCreatingRef.current) {
-        void ensureActiveSession();
+      if (activeSession) {
+        setActiveSessionId('');
       }
+      setMessages([]);
       return;
     }
 
@@ -351,6 +412,8 @@ export default function Home() {
       } catch {}
     }
 
+    const creationPending = bootstrapCreatingRef.current || !!pendingSessionPromiseRef.current;
+
     if (storedId && availableIds.has(storedId)) {
       if (activeSession !== storedId) {
         setActiveSessionId(storedId);
@@ -358,7 +421,16 @@ export default function Home() {
       return;
     }
 
-    if (activeSession && availableIds.has(activeSession)) {
+    if (activeSession) {
+      if (availableIds.has(activeSession)) {
+        return;
+      }
+
+      if (creationPending && storedId === activeSession) {
+        return;
+      }
+
+      // Keep the current active session even if it hasn't arrived in the latest payload yet.
       return;
     }
 
@@ -366,7 +438,7 @@ export default function Home() {
     if (fallback) {
       setActiveSessionId(fallback);
     }
-  }, [prefetchedSessions, isClient, sessionsLoaded, activeSession, ensureActiveSession, setActiveSessionId]);
+  }, [prefetchedSessions, isClient, sessionsLoaded, activeSession, setActiveSessionId]);
 
   // Persist messages on change (per-session cache only)
   useEffect(() => {
@@ -553,10 +625,8 @@ export default function Home() {
       }
 
       if (!targetSession) {
-        targetSession = await ensureActiveSession();
-        if (!targetSession) {
-          return;
-        }
+        console.warn("No active session. Create a new chat first.");
+        return;
       }
 
       // Call the hook's sendMessage function (handles task extraction and session title updates)
@@ -895,7 +965,7 @@ export default function Home() {
                     {/* Send button */}
                     <button
                       type="submit"
-                      disabled={loading}
+                      disabled={loading || !activeSession || creatingSession || isSendingMessage}
                       aria-label="Send"
                       title="Send"
                       className="inline-flex items-center justify-center w-20 h-6 rounded-xl bg-white text-black/80 disabled:opacity-50 hover:bg-gray-100 border border-white/20 shadow-md flex-shrink-0 transition-all duration-200 px-2"
@@ -979,9 +1049,9 @@ export default function Home() {
                 </button>
 
                 {/* Send button */}
-                <button
-                  type="submit"
-                  disabled={loading}
+                    <button
+                      type="submit"
+                      disabled={loading || !activeSession || creatingSession || isSendingMessage}
                   aria-label="Send"
                   title="Send"
                   className="inline-flex items-center justify-center w-10 h-8 rounded-full bg-white text-black/80 disabled:opacity-50 hover:bg-gray-100 border border-white/20 shadow-md flex-shrink-0 transition-all duration-200"
