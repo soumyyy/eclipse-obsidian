@@ -6,7 +6,7 @@ import uuid
 import time
 from datetime import datetime
 
-from ..domain.models import MemoryItem, MemoryType
+from ..domain.models import MemoryItem, MemoryType, MemorySearchResult
 from ..core.dependencies import resolve, IMemoryRepository
 
 
@@ -83,12 +83,17 @@ class MemoryService:
         limit: int = 20
     ) -> List[MemoryItem]:
         """Search memories by content"""
-        return await self.memory_repo.search_memories(
+        result = await self.memory_repo.search_memories(
             user_id=user_id,
             query=query,
             memory_type=memory_type,
             limit=limit
         )
+
+        if isinstance(result, MemorySearchResult):
+            return result.memories
+
+        return result
 
     async def update_memory(
         self,

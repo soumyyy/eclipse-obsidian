@@ -31,7 +31,6 @@ function createOptimisticSession(sessionId: string, title = "New Chat"): ChatSes
 
 
 export default function Home() {
-  const STORAGE_KEY = "eclipse_chat_messages";
   const sessionCacheKey = (sid: string) => `eclipse_session_history_${sid}`;
 
   // Use the chat hook for all chat-related state and logic
@@ -249,14 +248,57 @@ export default function Home() {
 
   useEffect(() => {
     if (!isClient || !activeSession) return;
+
+    // When actively switching via sidebar we rely on handleSessionSelect instead.
+    if (isSwitchingRef.current) {
+      inputRef.current?.focus();
+      return;
+    }
+
+    let cancelled = false;
+    let hasCachedMessages = false;
+
     try {
       const cached = localStorage.getItem(sessionCacheKey(activeSession));
       if (cached) {
         const parsed = JSON.parse(cached) as ChatMessage[];
-        if (Array.isArray(parsed) && parsed.length) setMessages(parsed);
+        if (Array.isArray(parsed) && parsed.length) {
+          hasCachedMessages = true;
+          setMessages(parsed);
+        }
       }
-    } catch {}
+    } catch {
+      // Ignore cache parsing issues; fall back to refetch.
+    }
+
+    if (!hasCachedMessages) {
+      (async () => {
+        try {
+          const response = await fetch(`/api/sessions/${activeSession}/history?user_id=soumya`);
+          if (!response.ok) return;
+          const data = await response.json();
+          if (cancelled) return;
+          const historyMessages: ChatMessage[] = (data.messages || []).map((msg: { role: string; content: string; sources?: { path: string; score: number }[] }) => ({
+            role: msg.role,
+            content: msg.content,
+            sources: msg.sources || [],
+            formatted: true
+          }));
+          setMessages(historyMessages);
+          try {
+            localStorage.setItem(sessionCacheKey(activeSession), JSON.stringify(historyMessages));
+          } catch {}
+        } catch (error) {
+          console.error("Error hydrating session history:", error);
+        }
+      })();
+    }
+
     inputRef.current?.focus();
+
+    return () => {
+      cancelled = true;
+    };
   }, [isClient, activeSession, setMessages]);
 
   const createNewChatSession = useCallback(async () => {
@@ -350,15 +392,6 @@ export default function Home() {
     if (!isClient) return;
 
     setSessionsLoaded(false);
-
-    // Load persisted messages
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as ChatMessage[];
-        if (Array.isArray(parsed)) setMessages(parsed);
-      }
-    } catch {}
 
     // Load sessions
     (async () => {
