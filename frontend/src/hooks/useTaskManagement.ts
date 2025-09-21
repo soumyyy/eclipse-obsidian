@@ -60,7 +60,7 @@ export function useTaskManagement() {
     };
   }, []);
 
-  const extractTaskCandidates = useCallback(async (_userMessage: string, _userIndex: number) => {
+  const extractTaskCandidates = useCallback(async () => {
     // Legacy manual extraction retained for compatibility; no-op by default
     return;
   }, []);
@@ -69,7 +69,19 @@ export function useTaskManagement() {
     setSuggestionsLoading(true);
     try {
       const data = await apiTaskSuggestionsList("soumya", "pending", 50);
-      const normalized = (data?.suggestions || []).map((item: any) => ({
+      type RawSuggestion = {
+        id: number | string;
+        content: string;
+        priority?: number | null;
+        confidence?: number | null;
+        due_text?: string | null;
+        due_ts?: string | null;
+        reason?: string | null;
+        source_message?: string | null;
+        created_at?: string | null;
+      };
+
+      const normalized = (data?.suggestions || []).map((item: RawSuggestion) => ({
         id: Number(item.id),
         content: item.content,
         priority: item.priority ?? 2,

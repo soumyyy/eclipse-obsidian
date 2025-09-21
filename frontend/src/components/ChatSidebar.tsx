@@ -3,9 +3,9 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   MessageSquare,
-  Trash2,
   X,
-  Sparkles
+  Sparkles,
+  MoreVertical
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiSessionsList, apiSessionDelete, apiSessionUpdateTitle } from "@/lib/api";
@@ -60,6 +60,7 @@ export default function ChatSidebar({
   const longPressRef = useRef<number | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState<string>("");
+  const sidebarRef = useRef<HTMLDivElement | null>(null);
 
   // Define fetchSessions before effects to avoid TDZ errors in dependencies
   const fetchSessions = useCallback(async (backgroundSync = false) => {
@@ -159,6 +160,53 @@ export default function ChatSidebar({
   useEffect(() => {
     setIsClient(true);
   }, []);
+
+  useEffect(() => {
+    if (!isMobile) return;
+    let startX = 0;
+    let startY = 0;
+    let dragging = false;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (!isOpen) return;
+      if (!sidebarRef.current) return;
+      const target = e.target as HTMLElement | null;
+      if (target && !sidebarRef.current.contains(target)) return;
+      const touch = e.touches[0];
+      startX = touch.clientX;
+      startY = touch.clientY;
+      dragging = true;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!dragging || !isOpen) return;
+      const touch = e.touches[0];
+      const dx = touch.clientX - startX;
+      const dy = Math.abs(touch.clientY - startY);
+      if (dy > 60) {
+        dragging = false;
+        return;
+      }
+      if (dx < -80) {
+        dragging = false;
+        onClose();
+      }
+    };
+
+    const onTouchEnd = () => {
+      dragging = false;
+    };
+
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onTouchEnd);
+
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+    };
+  }, [isMobile, isOpen, onClose]);
 
   useEffect(() => {
     if (isOpen) {
@@ -276,60 +324,6 @@ export default function ChatSidebar({
     }
   };
 
-  const formatDate = (dateString: string) => {
-    try {
-      const date = new Date(dateString);
-      const now = new Date();
-
-      // Convert to IST (UTC+5:30) for consistent display irrespective of client timezone
-      const toIST = (d: Date) => new Date(d.getTime() + (5.5 * 60 * 60 * 1000));
-      const istNow = toIST(now);
-      const istDate = toIST(date);
-      
-      // Start of today/yesterday in IST
-      const today = new Date(istNow.getFullYear(), istNow.getMonth(), istNow.getDate());
-      const yesterday = new Date(today);
-      yesterday.setDate(yesterday.getDate() - 1);
-      
-      // Start of the session date in IST
-      const sessionDate = new Date(istDate.getFullYear(), istDate.getMonth(), istDate.getDate());
-      
-      // Calculate the difference in days
-      const diffTime = today.getTime() - sessionDate.getTime();
-      const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-      
-      if (diffDays === 0) {
-        // Same day - show time
-        return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
-      } else if (diffDays === 1) {
-        return "Yesterday";
-      } else if (diffDays === -1) {
-        return "Tomorrow";
-      } else if (diffDays > 1 && diffDays < 7) {
-        return `${diffDays} days ago`;
-      } else if (diffDays > 7 && diffDays < 30) {
-        const weeks = Math.floor(diffDays / 7);
-        return `${weeks} week${weeks === 1 ? '' : 's'} ago`;
-      } else if (diffDays > 30 && diffDays < 365) {
-        const months = Math.floor(diffDays / 30);
-        return `${months} month${months === 1 ? '' : 's'} ago`;
-      } else if (diffDays >= 365) {
-        const years = Math.floor(diffDays / 365);
-        return `${years} year${years === 1 ? '' : 's'} ago`;
-      } else if (diffDays < 0 && diffDays > -7) {
-        return `In ${Math.abs(diffDays)} day${Math.abs(diffDays) === 1 ? '' : 's'}`;
-      } else if (diffDays < 0) {
-        return date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
-      }
-      
-      // Fallback for edge cases
-      return date.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
-    } catch (error) {
-      console.error("Error formatting date:", error, dateString);
-      return "Unknown";
-    }
-  };
-
   const truncateMessage = (message: string, maxLength: number = 50) => {
     return message.length > maxLength ? message.substring(0, maxLength) + "..." : message;
   };
@@ -345,7 +339,7 @@ export default function ChatSidebar({
       )}
       
       {/* Floating Sidebar with Apple-like minimalism */}
-      <div className={`fixed left-0 sm:left-4 top-0 sm:top-4 h-full sm:h-[calc(100vh-2rem)] w-full sm:w-80 bg-black/95 backdrop-blur-2xl border border-white/10 rounded-none sm:rounded-3xl shadow-2xl transform transition-all duration-500 ease-out z-50 flex flex-col ${
+      <div ref={sidebarRef} className={`fixed left-0 sm:left-4 top-0 sm:top-4 h-full sm:h-[calc(100vh-2rem)] w-full sm:w-80 bg-black/95 backdrop-blur-2xl border border-white/10 rounded-none sm:rounded-3xl shadow-2xl transform transition-all duration-500 ease-out z-50 flex flex-col ${
         isOpen
           ? 'translate-x-0 opacity-100 scale-100'
           : '-translate-x-full opacity-0 scale-95'
@@ -370,23 +364,24 @@ export default function ChatSidebar({
           </div>
         </div>
 
-        {/* New Chat Button - compact primary CTA */}
-        <div className="px-4 sm:px-6 mt-2 pb-3">
-          <Button
-            onClick={handleCreateSession}
-            disabled={isCreating || !onCreateSession}
-            className="w-full h-11 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white font-medium disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {isCreating ? (
-              <div className="flex items-center gap-2">
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Creating...
-              </div>
-            ) : (
-              <span>New Chat</span>
-            )}
-          </Button>
-        </div>
+        {!isMobile && (
+          <div className="px-4 sm:px-6 mt-2 pb-3">
+            <Button
+              onClick={handleCreateSession}
+              disabled={isCreating || !onCreateSession}
+              className="w-full h-11 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-white font-medium disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {isCreating ? (
+                <div className="flex items-center gap-2">
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Creating...
+                </div>
+              ) : (
+                <span>New Chat</span>
+              )}
+            </Button>
+          </div>
+        )}
 
         {/* Sessions List with clean spacing */}
         <div className="flex-1 overflow-y-auto px-3 sm:px-3 pb-3 scrollbar" style={{ maxHeight: 'calc(100vh - 200px)' }}>
@@ -435,11 +430,11 @@ export default function ChatSidebar({
               </div>
             </div>
           ) : (
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               {sessions.map((session) => (
                 <div
                   key={session.id}
-                  className={`group relative flex items-center gap-2.5 p-2.5 rounded-xl cursor-pointer transition-colors ${
+                  className={`group relative flex items-center gap-2 p-2 rounded-xl cursor-pointer transition-colors ${
                     currentSessionId === session.id
                       ? 'bg-white/10 text-white border border-white/15'
                       : 'hover:bg-white/5 text-white/80 hover:text-white border border-transparent hover:border-white/10'
@@ -474,23 +469,25 @@ export default function ChatSidebar({
                     if (longPressRef.current) window.clearTimeout(longPressRef.current);
                   }}
                 >
-                  <div className={`p-2 rounded-xl transition-colors relative ${
-                    currentSessionId === session.id
-                      ? 'bg-white/20'
-                      : 'bg-white/10 group-hover:bg-white/15'
-                  }`}>
-                    <MessageSquare className="h-4 w-4 text-white/60" />
-                    {/* Prefetch indicator */}
-                    {prefetchedHistories.has(session.id) && (
-                      <div className="absolute -top-1 -right-1 w-2 h-2 bg-green-400 rounded-full animate-pulse"
-                           title="Instant loading enabled" />
-                    )}
-                    {prefetchingSessions.has(session.id) && (
-                      <div className="absolute -top-1 -right-1 w-2 h-2 bg-blue-400 rounded-full animate-spin"
-                           title="Loading in background..." />
-                    )}
-                  </div>
-                  
+                  {!isMobile && (
+                    <div className={`p-2 rounded-xl transition-colors relative ${
+                      currentSessionId === session.id
+                        ? 'bg-white/20'
+                        : 'bg-white/10 group-hover:bg-white/15'
+                    }`}>
+                      <MessageSquare className="h-4 w-4 text-white/60" />
+                      {/* Prefetch indicator */}
+                      {prefetchedHistories.has(session.id) && (
+                        <div className="absolute -top-1 -right-1 w-2 h-2 bg-green-400 rounded-full animate-pulse"
+                             title="Instant loading enabled" />
+                      )}
+                      {prefetchingSessions.has(session.id) && (
+                        <div className="absolute -top-1 -right-1 w-2 h-2 bg-blue-400 rounded-full animate-spin"
+                             title="Loading in background..." />
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between mb-0.5">
                       <h3 className="font-medium text-sm truncate">
@@ -508,20 +505,23 @@ export default function ChatSidebar({
                     )}
                   </div>
 
-                  {/* Enhanced Delete Button with better visibility */}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      deleteSession(session.id);
-                    }}
-                    className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 hover:bg-red-500/20 text-white/60 hover:text-red-400 transition-all duration-200 rounded-xl"
-                    aria-label="Delete chat"
-                    title="Delete chat"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setMenuSession(session);
+                        setMenuX(rect.right);
+                        setMenuY(rect.bottom);
+                        setMenuVisible(true);
+                      }}
+                      className="inline-flex items-center justify-center h-8 w-8 rounded-xl text-white/60 hover:text-white hover:bg-white/10 transition-colors"
+                      aria-label="Session options"
+                    >
+                      <MoreVertical className="h-4 w-4" />
+                    </button>
+                  </div>
 
                   {/* Active Indicator */}
                   {/* {currentSessionId === session.id && (
@@ -581,8 +581,7 @@ export default function ChatSidebar({
                   className="w-full text-left px-2 py-1 rounded-lg hover:bg-white/10 text-red-400"
                   onClick={async () => {
                     try {
-                      await apiSessionDelete(menuSession.id);
-                      setSessions(prev => prev.filter(s => s.id !== menuSession.id));
+                      await deleteSession(menuSession.id);
                     } catch (e) { console.error(e); }
                     setMenuVisible(false);
                   }}

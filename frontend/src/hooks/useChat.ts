@@ -20,7 +20,6 @@ export function useChat(options?: UseChatOptions) {
   const suggestionCallback = options?.onTaskSuggestionsUpdate;
   const defaultTaskManagement = useTaskManagement();
   const taskManagement = options?.taskManagement ?? defaultTaskManagement;
-  const { extractTaskCandidates } = taskManagement;
 
   const streamingRef = useRef(false);
   const typewriterRef = useRef<{ timer: ReturnType<typeof setInterval> | null; buffer: string }>({
@@ -97,7 +96,7 @@ export function useChat(options?: UseChatOptions) {
   const sendMessage = async (
     userMessage: string,
     activeSession: string,
-    extractTaskCandidates: (message: string, index: number) => void,
+    extractTaskCandidatesParam?: (message: string, index: number) => void,
     smoothScrollToBottom: (duration?: number) => void,
     listRef: React.RefObject<HTMLDivElement>,
     flowOptions?: {
@@ -141,7 +140,10 @@ export function useChat(options?: UseChatOptions) {
 
     // Extract task candidates for the new user message
     try {
-      await extractTaskCandidates(userMessage, userMessageIndex);
+      const taskExtractor = extractTaskCandidatesParam ?? taskManagement.extractTaskCandidates;
+      if (taskExtractor) {
+        await taskExtractor(userMessage, userMessageIndex);
+      }
     } catch (error) {
       console.error("Error extracting task candidates:", error);
     }

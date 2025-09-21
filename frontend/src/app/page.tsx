@@ -11,6 +11,7 @@ import HUD from "@/components/HUD";
 import TasksPanel from "@/components/TasksPanel";
 import ChatSidebar from "@/components/ChatSidebar";
 
+import Image from "next/image";
 import { ArrowRight, Paperclip, Mic } from "lucide-react";
 import FileIcon from "@/components/FileIcon";
 import { ChatMessage, ChatSession, RawSession } from "@/types/chat";
@@ -572,7 +573,7 @@ export default function Home() {
     if (fallback) {
       setActiveSessionId(fallback);
     }
-  }, [prefetchedSessions, isClient, sessionsLoaded, activeSession, setActiveSessionId]);
+  }, [prefetchedSessions, isClient, sessionsLoaded, activeSession, setActiveSessionId, setMessages]);
 
   // Persist messages on change (per-session cache only)
   useEffect(() => {
@@ -873,7 +874,14 @@ export default function Home() {
                   aria-label="Toggle chat sidebar"
                   title="Chats"
                 >
-                  <img src="/icons/sidebar.png" alt="Sidebar" className="w-8 h-8 sm:w-8 sm:h-8 object-contain invert" />
+                  <Image
+                    src="/icons/sidebar.png"
+                    alt="Sidebar"
+                    width={32}
+                    height={32}
+                    className="w-8 h-8 sm:w-8 sm:h-8 object-contain invert"
+                    priority
+                  />
                 </button>
                 <div className="hidden sm:flex items-center gap-2">
                   <h1 className="text-lg sm:text-xl font-bold text-white">Eclipse</h1>
@@ -906,7 +914,14 @@ export default function Home() {
                   aria-label="New chat"
                   title="New chat"
                 >
-                  <img src="/icons/newchat.png" alt="New Chat" className="w-7 h-7 object-contain invert" />
+                  <Image
+                    src="/icons/newchat.png"
+                    alt="New Chat"
+                    width={28}
+                    height={28}
+                    className="w-7 h-7 object-contain invert"
+                    priority
+                  />
                 </button>
                 {/* Desktop only: Memories and Reindex */}
                 <div className="hidden sm:flex items-center gap-2">
