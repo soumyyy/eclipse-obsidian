@@ -5,7 +5,7 @@ import time
 import re
 from datetime import datetime
 
-from ..domain.models import ChatMessage, ChatSession, MessageRole
+from ..domain.models import ChatMessage, ChatSession, MessageRole, MemoryItem
 from ..core.config import settings
 from ..core.dependencies import (
     resolve,
@@ -393,6 +393,16 @@ class ChatService:
         if not candidates:
             return
 
+        logger.info(
+            "memory.extract",
+            extra={
+                "extra_fields": {
+                    "user_id": user_id,
+                    "candidate_count": len(candidates)
+                }
+            }
+        )
+
         for candidate in candidates:
             try:
                 await self._store_memory_candidate(user_id, candidate)
@@ -458,7 +468,7 @@ class ChatService:
             candidate = {
                 "type": mtype,
                 "content": content,
-                "confidence": float(item.get("confidence") or 0.0),
+                "confidence": float(item.get("confidence") if item.get("confidence") is not None else 0.8),
                 "priority": int(item.get("priority") or 2),
                 "ttl_days": item.get("ttl_days"),
                 "due_text": item.get("due_text"),
@@ -472,9 +482,7 @@ class ChatService:
         return candidates
 
     async def _store_memory_candidate(self, user_id: str, candidate: Dict[str, Any]) -> None:
-        confidence = candidate.get("confidence", 0.0)
-        if confidence < 0.5:
-            return
+        confidence = float(candidate.get("confidence", 0.0) or 0.0)
 
         mtype = candidate.get("type")
         content = candidate.get("content")
@@ -494,9 +502,22 @@ class ChatService:
         canonical = candidate.get("canonical_key")
         if canonical:
             existing = await self.memory_service.search_memories(user_id=user_id, query=canonical, limit=5)
-            for memory in existing:
-                if memory.content.strip().lower() == content.strip().lower():
+            existing_memories: List[MemoryItem] = []
+            if isinstance(existing, list):
+                existing_memories = existing
+            elif hasattr(existing, "memories"):
+                existing_memories = getattr(existing, "memories")  # type: ignore[arg-type]
+
+            for memory in existing_memories:
+                try:
+                    existing_content = (memory.content if hasattr(memory, "content") else str(memory)).strip().lower()
+                except Exception:
+                    continue
+                if existing_content == content.strip().lower():
                     return
+
+        if confidence < 0.35 and mtype != "task":
+            return
 
         due_ts = candidate.get("due_ts")
         if isinstance(due_ts, (int, float)):
@@ -519,6 +540,17 @@ class ChatService:
             due_text=candidate.get("due_text"),
             due_ts=due_ts,
             canonical_key=canonical
+        )
+
+        logger.info(
+            "memory.saved",
+            extra={
+                "extra_fields": {
+                    "user_id": user_id,
+                    "type": mtype,
+                    "content": content[:120]
+                }
+            }
         )
 
     @staticmethod
