@@ -1,6 +1,8 @@
+import { NextRequest, NextResponse } from "next/server";
 import { getBackendUrl } from "@/utils/config";
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, context: { params: { id: string } }) {
+  const { params } = context;
   const backendUrl = getBackendUrl();
   const token = process.env.NEXT_PUBLIC_BACKEND_TOKEN || process.env.BACKEND_API_KEY || process.env.BACKEND_TOKEN;
   const url = new URL(req.url);
@@ -12,9 +14,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       headers: { ...(token ? { "X-API-Key": token } : {}) }
     });
     const data = await response.json();
-    return Response.json(data, { status: response.status });
+    return NextResponse.json(data, { status: response.status });
   } catch (error) {
     console.error("Failed to reject task suggestion:", error);
-    return Response.json({ error: "Failed to connect to backend" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to connect to backend" }, { status: 500 });
   }
 }
