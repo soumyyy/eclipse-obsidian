@@ -15,7 +15,15 @@ from ...core.config import settings
 from ...core.exceptions import DatabaseException, NotFoundException
 from ...core.logging import get_logger
 from ...domain.repositories import IMemoryRepository, ITaskRepository
-from ...domain.models import MemoryItem, TaskItem, MemoryType, TaskStatus, MemorySearchResult
+from ...domain.models import (
+    MemoryItem,
+    TaskItem,
+    TaskSuggestion,
+    MemoryType,
+    TaskStatus,
+    TaskSuggestionStatus,
+    MemorySearchResult,
+)
 
 logger = get_logger(__name__)
 
@@ -497,16 +505,41 @@ class SQLiteTaskRepository(ITaskRepository):
                         CREATE INDEX IF NOT EXISTS idx_tasks_created
                         ON tasks(created_at DESC)
                     """)
+                    conn.commit()
                 except sqlite3.OperationalError:
                     # Index creation failed, but table exists
                     pass
 
-                conn.commit()
-                logger.info(f"SQLite task database initialized at {self.db_path}")
+        except Exception as exc:
+            logger.error(f"Failed to initialize task database: {exc}")
+            raise DatabaseException(f"Database initialization failed: {exc}")
 
-        except Exception as e:
-            logger.error(f"Failed to initialize task database: {e}")
-            raise DatabaseException(f"Database initialization failed: {e}")
+        try:
+            with sqlite3.connect(self.db_path) as conn:
+                cursor = conn.cursor()
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS task_suggestions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id TEXT NOT NULL,
+                        ts INTEGER NOT NULL,
+                        content TEXT NOT NULL,
+                        priority INTEGER DEFAULT 2,
+                        confidence REAL DEFAULT 0.5,
+                        due_text TEXT,
+                        due_ts INTEGER,
+                        status TEXT NOT NULL DEFAULT 'pending',
+                        reason TEXT,
+                        source_message TEXT
+                    )
+                """)
+                cursor.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_task_suggestions_user_status
+                    ON task_suggestions(user_id, status)
+                """)
+                conn.commit()
+        except Exception as exc:
+            logger.error(f"Failed to initialize task suggestions table: {exc}")
+            raise DatabaseException(f"Database initialization failed: {exc}")
 
     def _task_to_model(self, row: tuple) -> TaskItem:
         """Convert database row to TaskItem model."""
@@ -521,6 +554,24 @@ class SQLiteTaskRepository(ITaskRepository):
             source_message=row[7],
             created_at=datetime.fromtimestamp(row[8]) if row[8] else datetime.utcnow(),
             updated_at=datetime.fromtimestamp(row[9]) if row[9] else datetime.utcnow()
+        )
+
+    def _task_suggestion_to_model(self, row: tuple) -> TaskSuggestion:
+        due_ts_val = row[7]
+        due_dt = datetime.utcfromtimestamp(due_ts_val) if due_ts_val else None
+        created_at = datetime.utcfromtimestamp(row[2]) if row[2] else datetime.utcnow()
+        return TaskSuggestion(
+            id=str(row[0]),
+            user_id=row[1],
+            content=row[3],
+            priority=row[4],
+            confidence=row[5],
+            due_text=row[6],
+            due_ts=due_dt,
+            status=TaskSuggestionStatus(row[8]),
+            reason=row[9],
+            source_message=row[10],
+            created_at=created_at
         )
 
     async def get_tasks(
@@ -805,3 +856,136 @@ class SQLiteTaskRepository(ITaskRepository):
             cursor = conn.cursor()
             cursor.execute("PRAGMA table_info(tasks)")
             return [row[1] for row in cursor.fetchall()]
+    async def add_suggested_task(
+        self,
+        user_id: str,
+        content: str,
+        priority: int,
+        confidence: float,
+        due_text: Optional[str],
+        due_ts: Optional[datetime],
+        reason: Optional[str],
+        source_message: Optional[str]
+    ) -> str:
+        try:
+            now_ts = int(datetime.utcnow().timestamp())
+            due_epoch = int(due_ts.timestamp()) if isinstance(due_ts, datetime) else None
+
+            query = (
+                "INSERT INTO task_suggestions (user_id, ts, content, priority, confidence, due_text, due_ts, status, reason, source_message) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)"
+            )
+            params = [
+                user_id,
+                now_ts,
+                content,
+                priority,
+                confidence,
+                due_text,
+                due_epoch,
+                reason,
+                source_message
+            ]
+
+            loop = asyncio.get_event_loop()
+            suggestion_id = await loop.run_in_executor(
+                None,
+                self._execute_insert,
+                query,
+                params
+            )
+            return str(suggestion_id)
+
+        except Exception as exc:
+            logger.error(f"Failed to add task suggestion: {exc}")
+            raise DatabaseException(f"Failed to add task suggestion: {exc}")
+
+    async def list_task_suggestions(
+        self,
+        user_id: str,
+        status: str = "pending",
+        limit: int = 50
+    ) -> List[TaskSuggestion]:
+        try:
+            query = (
+                "SELECT id, user_id, ts, content, priority, confidence, due_text, due_ts, status, reason, source_message "
+                "FROM task_suggestions WHERE user_id = ? AND status = ? ORDER BY ts DESC LIMIT ?"
+            )
+            params = [user_id, status, limit]
+
+            loop = asyncio.get_event_loop()
+            rows = await loop.run_in_executor(
+                None,
+                self._execute_query,
+                query,
+                params
+            )
+
+            suggestions: List[Dict[str, Any]] = []
+            return [self._task_suggestion_to_model(row) for row in rows]
+
+        except Exception as exc:
+            logger.error(f"Failed to list task suggestions: {exc}")
+            raise DatabaseException(f"Failed to list task suggestions: {exc}")
+
+    async def get_task_suggestion(self, suggestion_id: str, user_id: str) -> Optional[TaskSuggestion]:
+        try:
+            query = (
+                "SELECT id, user_id, ts, content, priority, confidence, due_text, due_ts, status, reason, source_message "
+                "FROM task_suggestions WHERE id = ? AND user_id = ?"
+            )
+            params = [suggestion_id, user_id]
+
+            loop = asyncio.get_event_loop()
+            rows = await loop.run_in_executor(
+                None,
+                self._execute_query,
+                query,
+                params
+            )
+
+            if not rows:
+                return None
+            return self._task_suggestion_to_model(rows[0])
+
+        except Exception as exc:
+            logger.error(f"Failed to get task suggestion {suggestion_id}: {exc}")
+            raise DatabaseException(f"Failed to get task suggestion: {exc}")
+
+    async def update_task_suggestion(
+        self,
+        suggestion_id: str,
+        user_id: str,
+        updates: Dict[str, Any]
+    ) -> bool:
+        if not updates:
+            return False
+        try:
+            set_clauses: List[str] = []
+            params: List[Any] = []
+
+            for key, value in updates.items():
+                if key == "status" and isinstance(value, TaskSuggestionStatus):
+                    value = value.value
+                if key == "due_ts" and isinstance(value, datetime):
+                    value = int(value.timestamp())
+                set_clauses.append(f"{key} = ?")
+                params.append(value)
+
+            params.extend([suggestion_id, user_id])
+            query = (
+                f"UPDATE task_suggestions SET {', '.join(set_clauses)} WHERE id = ? AND user_id = ?"
+            )
+
+            loop = asyncio.get_event_loop()
+            rowcount = await loop.run_in_executor(
+                None,
+                self._execute_update,
+                query,
+                params
+            )
+            return rowcount > 0
+
+        except Exception as exc:
+            logger.error(f"Failed to update task suggestion: {exc}")
+            raise DatabaseException(f"Failed to update task suggestion: {exc}")

@@ -32,6 +32,13 @@ class TaskStatus(str, Enum):
     DONE = "done"  # Legacy compatibility
 
 
+class TaskSuggestionStatus(str, Enum):
+    """Status values for task suggestions."""
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
 class MessageRole(str, Enum):
     """Roles for chat messages."""
     USER = "user"
@@ -138,6 +145,21 @@ class TaskItem(BaseEntity):
         return v
 
 
+class TaskSuggestion(BaseModel):
+    """Suggested task awaiting confirmation."""
+    id: str
+    user_id: str
+    content: str
+    priority: int = Field(default=2, ge=1, le=3)
+    confidence: float = Field(default=0.5, ge=0.0, le=1.0)
+    due_text: Optional[str] = None
+    due_ts: Optional[datetime] = None
+    status: TaskSuggestionStatus = TaskSuggestionStatus.PENDING
+    reason: Optional[str] = None
+    source_message: Optional[str] = None
+    created_at: datetime
+
+
 class TaskCreateRequest(BaseModel):
     """Request model for creating a task."""
     content: str
@@ -171,6 +193,7 @@ class ChatResponse(BaseModel):
     sources: List[Dict[str, Any]] = Field(default_factory=list)
     memories_used: List[str] = Field(default_factory=list)
     tasks_created: List[str] = Field(default_factory=list)
+    task_suggestions: List[str] = Field(default_factory=list)
 
 
 class StreamingChatResponse(BaseModel):

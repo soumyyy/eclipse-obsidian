@@ -36,7 +36,7 @@ async def chat(
 
     try:
         # Process chat request
-        response_text, sources, tools_used = await chat_service.process_chat_request(
+        response_text, sources, tools_used, auto_task_ids, auto_suggestion_ids = await chat_service.process_chat_request(
             user_id=request.user_id,
             message=request.message,
             session_id=request.session_id,
@@ -45,14 +45,15 @@ async def chat(
         )
 
         # Handle task extraction if requested
-        tasks_created = []
+        tasks_created = list(auto_task_ids)
+        task_suggestions = list(auto_suggestion_ids)
         if request.make_note:
             # Extract tasks from the message
             task_service = resolve(ITaskService)
             extracted_tasks = await task_service.extract_tasks_from_message(
                 request.message, request.user_id
             )
-            tasks_created = [str(task.id) for task in extracted_tasks]
+            tasks_created.extend(str(task.id) for task in extracted_tasks)
 
         # Handle memory creation if requested
         if request.save_fact:
@@ -68,7 +69,8 @@ async def chat(
             session_id=request.session_id,
             sources=sources,
             memories_used=tools_used if "memory" in tools_used else [],
-            tasks_created=tasks_created
+            tasks_created=tasks_created,
+            task_suggestions=task_suggestions
         )
 
     except Exception as e:

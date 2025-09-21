@@ -109,4 +109,27 @@ export async function apiTasksExtract(message: string) {
   return res.json();
 }
 
+export async function apiTaskSuggestionsList(userId = "soumya", status = "pending", limit = 20) {
+  const res = await fetch(`/api/tasks/suggestions?user_id=${encodeURIComponent(userId)}&status=${encodeURIComponent(status)}&limit=${limit}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error("task suggestions failed");
+  return res.json();
+}
+
+export async function apiTaskSuggestionApprove(suggestionId: number, userId = "soumya") {
+  const res = await fetch(`/api/tasks/suggestions/${suggestionId}/approve?user_id=${encodeURIComponent(userId)}`, {
+    method: "POST",
+  });
+  if (!res.ok) throw new Error("task suggestion approve failed");
+  return res.json();
+}
+
+export async function apiTaskSuggestionReject(suggestionId: number, userId = "soumya") {
+  const res = await fetch(`/api/tasks/suggestions/${suggestionId}/reject?user_id=${encodeURIComponent(userId)}`, {
+    method: "POST",
+  });
+  if (!res.ok) throw new Error("task suggestion reject failed");
+  return res.json();
+}
 

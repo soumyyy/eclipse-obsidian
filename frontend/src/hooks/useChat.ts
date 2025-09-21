@@ -1,21 +1,39 @@
 import React, { useState, useRef, useCallback } from "react";
 import { flushSync } from "react-dom";
 import { apiChatStream, apiSessionUpdateTitle } from "@/lib/api";
+import { useTaskManagement } from "@/hooks/useTaskManagement";
 import { getBackendUrl } from "@/utils/config";
 import { ChatMessage } from "@/types/chat";
 
-export function useChat() {
+type UseChatOptions = {
+  taskManagement?: ReturnType<typeof useTaskManagement>;
+  onTaskSuggestionsUpdate?: () => void;
+};
+
+export function useChat(options?: UseChatOptions) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const receivedFirstDeltaRef = useRef(false);
 
+  const suggestionCallback = options?.onTaskSuggestionsUpdate;
+  const defaultTaskManagement = useTaskManagement();
+  const taskManagement = options?.taskManagement ?? defaultTaskManagement;
+  const { extractTaskCandidates } = taskManagement;
+
   const streamingRef = useRef(false);
   const typewriterRef = useRef<{ timer: ReturnType<typeof setInterval> | null; buffer: string }>({
     timer: null,
     buffer: ""
   });
+  const suggestionUpdateTriggeredRef = useRef(false);
+
+  const triggerSuggestionRefresh = useCallback(() => {
+    if (suggestionUpdateTriggeredRef.current) return;
+    suggestionUpdateTriggeredRef.current = true;
+    suggestionCallback?.();
+  }, [suggestionCallback]);
 
   // Simplified typewriter effect
   const updateTypewriter = useCallback(() => {
@@ -94,6 +112,7 @@ export function useChat() {
 
     // reset streaming state
     receivedFirstDeltaRef.current = false;
+    suggestionUpdateTriggeredRef.current = false;
 
     // Create user message object
     const userMessageObj: ChatMessage = {
@@ -355,6 +374,7 @@ export function useChat() {
                     clearInterval(typewriterRef.current.timer);
                     typewriterRef.current.timer = null;
                   }
+                  triggerSuggestionRefresh();
                 }
                 // Ignore start/ping/delta for now
               }
@@ -411,6 +431,7 @@ export function useChat() {
                   receivedFirstDeltaRef.current = true;
                   hasProcessedEvents = true;
                   streamFinished = true;
+                  triggerSuggestionRefresh();
                   break;
                 }
               } catch {
@@ -546,6 +567,8 @@ export function useChat() {
         } else {
           console.log("DEBUG: Stream completed normally, skipping final message handling");
         }
+
+        triggerSuggestionRefresh();
       }
     } catch (error) {
       console.error("Error in chat stream:", error);

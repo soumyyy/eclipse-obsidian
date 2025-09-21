@@ -212,6 +212,8 @@ class TestTaskService:
             mock_instance.process_chat_request.return_value = (
                 "I found 2 tasks:\n1. Complete the project\n2. Review the code",
                 [],
+                [],
+                [],
                 []
             )
             mock_chat_service.return_value = mock_instance

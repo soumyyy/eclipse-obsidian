@@ -10,8 +10,8 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime
 
 from .models import (
-    ChatSession, ChatMessage, MemoryItem, TaskItem,
-    MemoryType, TaskStatus, MemorySearchResult
+    ChatSession, ChatMessage, MemoryItem, TaskItem, TaskSuggestion,
+    MemoryType, TaskStatus, TaskSuggestionStatus, MemorySearchResult
 )
 
 
@@ -98,6 +98,41 @@ class ITaskRepository(ABC):
     @abstractmethod
     async def delete_task(self, task_id: str, user_id: str) -> bool:
         """Delete a task."""
+        pass
+
+    @abstractmethod
+    async def add_suggested_task(
+        self,
+        user_id: str,
+        content: str,
+        priority: int,
+        confidence: float,
+        due_text: Optional[str],
+        due_ts: Optional[datetime],
+        reason: Optional[str],
+        source_message: Optional[str]
+    ) -> str:
+        """Queue a suggested task for review."""
+        pass
+
+    @abstractmethod
+    async def list_task_suggestions(
+        self,
+        user_id: str,
+        status: TaskSuggestionStatus = TaskSuggestionStatus.PENDING,
+        limit: int = 50
+    ) -> List[TaskSuggestion]:
+        """List task suggestions for a user."""
+        pass
+
+    @abstractmethod
+    async def get_task_suggestion(self, suggestion_id: str, user_id: str) -> Optional[TaskSuggestion]:
+        """Fetch a specific task suggestion."""
+        pass
+
+    @abstractmethod
+    async def update_task_suggestion(self, suggestion_id: str, user_id: str, updates: Dict[str, Any]) -> bool:
+        """Update suggestion status or metadata."""
         pass
 
 

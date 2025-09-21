@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { X, Plus, Check } from "lucide-react";
 import { apiTasksList, apiTaskCreate, apiTaskComplete } from "@/lib/api";
+import type { TaskSuggestionItem } from "@/hooks/useTaskManagement";
 
 interface Task {
   id: number;
@@ -15,23 +16,21 @@ interface Task {
 interface TasksPanelProps {
   isOpen: boolean;
   onClose: () => void;
+  suggestions: TaskSuggestionItem[];
+  onSuggestionApprove: (id: number) => Promise<void> | void;
+  onSuggestionReject: (id: number) => Promise<void> | void;
 }
 
-export default function TasksPanel({ isOpen, onClose }: TasksPanelProps) {
+export default function TasksPanel({ isOpen, onClose, suggestions, onSuggestionApprove, onSuggestionReject }: TasksPanelProps) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [newTask, setNewTask] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [completedTasks, setCompletedTasks] = useState<Task[]>([]);
-
-  useEffect(() => {
-    if (isOpen) {
-      loadTasks();
-    }
-  }, [isOpen]);
+  const [isUpdatingSuggestion, setIsUpdatingSuggestion] = useState(false);
 
   const sortTasks = (arr: Task[]) => [...arr].sort((a, b) => (b.created_ts ?? 0) - (a.created_ts ?? 0));
 
-  const loadTasks = async () => {
+  const loadTasks = useCallback(async () => {
     setIsLoading(true);
     try {
       const data = await apiTasksList("soumya");
@@ -41,7 +40,13 @@ export default function TasksPanel({ isOpen, onClose }: TasksPanelProps) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadTasks();
+    }
+  }, [isOpen, loadTasks]);
 
   const addTask = async () => {
     if (!newTask.trim()) return;
@@ -70,6 +75,29 @@ export default function TasksPanel({ isOpen, onClose }: TasksPanelProps) {
 
   const toggleCompletedTask = (taskId: number) => {
     setCompletedTasks(prev => prev.filter(t => t.id !== taskId));
+  };
+
+  const approveSuggestion = async (suggestionId: number) => {
+    setIsUpdatingSuggestion(true);
+    try {
+      await Promise.resolve(onSuggestionApprove(suggestionId));
+      await loadTasks();
+    } catch (error) {
+      console.error("Error approving suggestion:", error);
+    } finally {
+      setIsUpdatingSuggestion(false);
+    }
+  };
+
+  const rejectSuggestion = async (suggestionId: number) => {
+    setIsUpdatingSuggestion(true);
+    try {
+      await Promise.resolve(onSuggestionReject(suggestionId));
+    } catch (error) {
+      console.error("Error rejecting suggestion:", error);
+    } finally {
+      setIsUpdatingSuggestion(false);
+    }
   };
 
   if (!isOpen) return null;
@@ -118,6 +146,57 @@ export default function TasksPanel({ isOpen, onClose }: TasksPanelProps) {
             </div>
           ) : (
             <div className="space-y-4">
+              {/* Suggested Tasks */}
+              {suggestions.length > 0 && (
+                <div className="bg-white/5 border border-white/15 rounded-xl p-3 sm:p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm sm:text-base font-semibold text-white/80">Suggestions ({suggestions.length})</h3>
+                    {isUpdatingSuggestion && (
+                      <div className="text-xs text-white/50 flex items-center gap-2">
+                        <span className="w-3 h-3 border-2 border-white/40 border-t-white/90 rounded-full animate-spin" />
+                        Updating...
+                      </div>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    {suggestions.map((suggestion) => (
+                      <div key={suggestion.id} className="bg-black/40 border border-white/10 rounded-lg p-3 sm:p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm sm:text-base text-white/90 break-words">{suggestion.content}</p>
+                            <div className="mt-1 text-xs text-white/50 space-x-3">
+                              <span>Priority: {suggestion.priority}</span>
+                              <span>Confidence: {(suggestion.confidence * 100).toFixed(0)}%</span>
+                              {suggestion.due_text && (
+                                <span>Due: {suggestion.due_text}</span>
+                              )}
+                            </div>
+                            {suggestion.reason && (
+                              <p className="text-xs text-white/40 mt-2 leading-snug">Reason: {suggestion.reason}</p>
+                            )}
+                          </div>
+                          <div className="flex flex-col gap-2">
+                            <button
+                              onClick={() => approveSuggestion(suggestion.id)}
+                              className="px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs"
+                              disabled={isUpdatingSuggestion}
+                            >
+                              Add
+                            </button>
+                            <button
+                              onClick={() => rejectSuggestion(suggestion.id)}
+                              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/70 text-xs"
+                              disabled={isUpdatingSuggestion}
+                            >
+                              Dismiss
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {/* Open Tasks */}
               {tasks.length === 0 ? (
                 <div className="text-center py-8">

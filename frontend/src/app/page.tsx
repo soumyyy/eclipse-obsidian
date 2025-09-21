@@ -35,6 +35,18 @@ export default function Home() {
   const sessionCacheKey = (sid: string) => `eclipse_session_history_${sid}`;
 
   // Use the chat hook for all chat-related state and logic
+  const taskManagement = useTaskManagement();
+  const {
+    taskCandByIndex,
+    handleTaskAdd,
+    handleTaskDismiss,
+    extractTaskCandidates,
+    pendingSuggestions,
+    fetchTaskSuggestions,
+    approveTaskSuggestion,
+    rejectTaskSuggestion
+  } = taskManagement;
+
   const {
     messages,
     setMessages,
@@ -44,7 +56,10 @@ export default function Home() {
     pendingFiles,
     setPendingFiles,
     sendMessage: sendChatMessage
-  } = useChat();
+  } = useChat({
+    taskManagement,
+    onTaskSuggestionsUpdate: fetchTaskSuggestions
+  });
 
   // Simplified input handlers
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -215,21 +230,22 @@ export default function Home() {
     [activeSession, registerSession, handleSessionRegistered, setActiveSessionId, setMessages, setPendingFiles]
   );
 
-  // Task management integration
-  const {
-    taskCandByIndex,
-    handleTaskAdd,
-    handleTaskDismiss,
-    extractTaskCandidates
-  } = useTaskManagement();
-
-
   // (Removed unused local updateSessionTitle helper — apiSessionUpdateTitle covers this.)
 
   // Initialize component on mount
   useEffect(() => {
     setIsClient(true);
   }, []);
+
+  useEffect(() => {
+    fetchTaskSuggestions();
+  }, [fetchTaskSuggestions]);
+
+  useEffect(() => {
+    if (showTasks) {
+      fetchTaskSuggestions();
+    }
+  }, [showTasks, fetchTaskSuggestions]);
 
   useEffect(() => {
     if (!isClient || !activeSession) return;
@@ -743,9 +759,15 @@ export default function Home() {
                 {/* Tasks button always visible, Memories/Reindex only on desktop */}
                 <button
                   onClick={() => setShowTasks(!showTasks)}
-                  className="text-xs text-white/60 hover:text-white transition-colors hover:bg-white/10 px-3 py-2 rounded-lg border border-white/20 ml-6"
+                  className="relative text-xs text-white/60 hover:text-white transition-colors hover:bg-white/10 px-3 py-2 rounded-lg border border-white/20 ml-6"
                 >
                   <span>Tasks</span>
+                  {pendingSuggestions.length > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-3 w-3">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-3 w-3 bg-amber-400"></span>
+                    </span>
+                  )}
                 </button>
                 {/* Mobile: New Chat quick action */}
                 <button
@@ -1087,7 +1109,13 @@ export default function Home() {
 
              {/* Existing Components */}
        <HUD />
-       <TasksPanel isOpen={showTasks} onClose={() => setShowTasks(false)} />
+       <TasksPanel
+        isOpen={showTasks}
+        onClose={() => setShowTasks(false)}
+        suggestions={pendingSuggestions}
+        onSuggestionApprove={approveTaskSuggestion}
+        onSuggestionReject={rejectTaskSuggestion}
+      />
 
        <ChatSidebar 
         isOpen={chatSidebarOpen}

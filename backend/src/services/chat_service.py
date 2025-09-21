@@ -46,7 +46,7 @@ class ChatService:
         session_id: Optional[str] = None,
         use_memory: bool = True,
         use_rag: bool = True
-    ) -> Tuple[str, List[Dict], List[str]]:
+    ) -> Tuple[str, List[Dict], List[str], List[str], List[str]]:
         """
         Process a chat request and return response, sources, and tools used
 
@@ -109,8 +109,16 @@ class ChatService:
             assistant_reply=response_text,
             rag_context=rag_context
         )
+        task_ids, suggestion_ids = await self._auto_capture_tasks(
+            user_id=user_id,
+            user_msg=message,
+            assistant_reply=response_text,
+            rag_context=rag_context
+        )
+        if task_ids:
+            tools_used.append("tasks")
 
-        return response_text, sources, tools_used
+        return response_text, sources, tools_used, task_ids, suggestion_ids
 
     async def process_chat_stream(
         self,
@@ -162,6 +170,12 @@ class ChatService:
         yield f"data: {payload}\n\n"
 
         await self._auto_capture_memories(
+            user_id=user_id,
+            user_msg=message,
+            assistant_reply=response_text,
+            rag_context=rag_context
+        )
+        await self._auto_capture_tasks(
             user_id=user_id,
             user_msg=message,
             assistant_reply=response_text,
@@ -408,6 +422,27 @@ class ChatService:
                 await self._store_memory_candidate(user_id, candidate)
             except Exception as exc:
                 logger.warning("Failed to store memory for %s: %s", user_id, exc)
+
+    async def _auto_capture_tasks(
+        self,
+        user_id: str,
+        user_msg: str,
+        assistant_reply: str,
+        rag_context: Optional[str] = None
+    ) -> Tuple[List[str], List[str]]:
+        if not getattr(self, "task_service", None):
+            return [], []
+
+        try:
+            created, suggestions = await self.task_service.auto_capture_tasks(  # type: ignore[attr-defined]
+                user_id=user_id,
+                message=user_msg,
+                context=assistant_reply
+            )
+            return [str(task.id) for task in created], [str(s.id) for s in suggestions]
+        except Exception as exc:
+            logger.warning("Task capture failed for %s: %s", user_id, exc)
+            return [], []
 
     async def _extract_memory_candidates(
         self,

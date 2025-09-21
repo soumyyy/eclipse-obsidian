@@ -1,9 +1,28 @@
 import { useState, useCallback } from "react";
-import { apiTasksExtract, apiTaskCreate } from "@/lib/api";
+import {
+  apiTaskCreate,
+  apiTaskSuggestionsList,
+  apiTaskSuggestionApprove,
+  apiTaskSuggestionReject
+} from "@/lib/api";
 import { TaskCandidate } from "@/types/chat";
+
+export interface TaskSuggestionItem {
+  id: number;
+  content: string;
+  priority: number;
+  confidence: number;
+  due_text?: string | null;
+  due_ts?: string | null;
+  reason?: string | null;
+  source_message?: string | null;
+  created_at?: string;
+}
 
 export function useTaskManagement() {
   const [taskCandByIndex, setTaskCandByIndex] = useState<Record<number, TaskCandidate[]>>({});
+  const [pendingSuggestions, setPendingSuggestions] = useState<TaskSuggestionItem[]>([]);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
 
   const handleTaskAdd = useCallback((title: string, isAutoAdded: boolean = false) => {
     return async () => {
@@ -41,60 +60,64 @@ export function useTaskManagement() {
     };
   }, []);
 
-  const extractTaskCandidates = useCallback(async (userMessage: string, userIndex: number) => {
-    console.log("DEBUG: extractTaskCandidates called for message:", userMessage.substring(0, 30) + "...", "at index:", userIndex);
+  const extractTaskCandidates = useCallback(async (_userMessage: string, _userIndex: number) => {
+    // Legacy manual extraction retained for compatibility; no-op by default
+    return;
+  }, []);
+
+  const fetchTaskSuggestions = useCallback(async () => {
+    setSuggestionsLoading(true);
     try {
-      const data = await apiTasksExtract(userMessage);
-      console.log("DEBUG: Task extraction response:", data);
-
-      if (data && data.candidates) {
-        const cands = data.candidates.map((c: { title: string; due_ts?: number; confidence?: number }) => ({
-          title: c.title,
-          due_ts: c.due_ts,
-          confidence: c.confidence || 0.5 // Default confidence if not provided
-        }));
-
-        // Auto-add high-confidence tasks (confidence >= 0.8)
-        const highConfidenceTasks = cands.filter((c: TaskCandidate) => (c.confidence || 0) >= 0.8);
-        const lowConfidenceTasks = cands.filter((c: TaskCandidate) => (c.confidence || 0) < 0.8);
-
-        // Auto-add high confidence tasks
-        for (const task of highConfidenceTasks) {
-          console.log("DEBUG: Auto-adding high-confidence task:", task.title, "confidence:", task.confidence);
-          try {
-            const result = await handleTaskAdd(task.title, true)();
-            if (result && result.success) {
-              console.log("DEBUG: Successfully auto-added task:", task.title);
-            }
-          } catch (error) {
-            console.error("DEBUG: Failed to auto-add task:", task.title, error);
-          }
-        }
-
-        console.log("DEBUG: Found", cands.length, "task candidates (", highConfidenceTasks.length, "auto-added,", lowConfidenceTasks.length, "manual )");
-
-        // Only show manual candidates for low-confidence tasks
-        if (lowConfidenceTasks.length > 0) {
-          setTaskCandByIndex((prev: Record<number, TaskCandidate[]>) => ({
-            ...prev,
-            [userIndex]: lowConfidenceTasks
-          }));
-        }
-      } else {
-        console.log("DEBUG: No candidates found in response:", data);
-      }
+      const data = await apiTaskSuggestionsList("soumya", "pending", 50);
+      const normalized = (data?.suggestions || []).map((item: any) => ({
+        id: Number(item.id),
+        content: item.content,
+        priority: item.priority ?? 2,
+        confidence: item.confidence ?? 0.5,
+        due_text: item.due_text ?? null,
+        due_ts: item.due_ts ?? null,
+        reason: item.reason ?? null,
+        source_message: item.source_message ?? null,
+        created_at: item.created_at ?? null
+      }));
+      setPendingSuggestions(normalized);
     } catch (error) {
-      console.error("Failed to extract task candidates:", error);
-      // Don't throw the error, just log it so the chat flow continues
-      console.log("DEBUG: Continuing without task extraction due to error");
+      console.error("Failed to fetch task suggestions:", error);
+    } finally {
+      setSuggestionsLoading(false);
     }
-  }, [handleTaskAdd]);
+  }, []);
+
+  const approveTaskSuggestion = useCallback(async (suggestionId: number) => {
+    try {
+      await apiTaskSuggestionApprove(suggestionId);
+      await fetchTaskSuggestions();
+    } catch (error) {
+      console.error("Failed to approve task suggestion:", error);
+      throw error;
+    }
+  }, [fetchTaskSuggestions]);
+
+  const rejectTaskSuggestion = useCallback(async (suggestionId: number) => {
+    try {
+      await apiTaskSuggestionReject(suggestionId);
+      await fetchTaskSuggestions();
+    } catch (error) {
+      console.error("Failed to reject task suggestion:", error);
+      throw error;
+    }
+  }, [fetchTaskSuggestions]);
 
   return {
     taskCandByIndex,
     setTaskCandByIndex,
     handleTaskAdd,
     handleTaskDismiss,
-    extractTaskCandidates
+    extractTaskCandidates,
+    pendingSuggestions,
+    suggestionsLoading,
+    fetchTaskSuggestions,
+    approveTaskSuggestion,
+    rejectTaskSuggestion
   };
 }
