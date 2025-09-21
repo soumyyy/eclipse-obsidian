@@ -4,7 +4,7 @@ Memory management routes for Eclipse Backend
 Handles memory creation, retrieval, updates, and search operations.
 """
 
-from fastapi import APIRouter, HTTPException, Depends, Body
+from fastapi import APIRouter, HTTPException, Depends, Body, Form
 from typing import Optional, List, Dict, Any
 from datetime import datetime, timedelta
 
@@ -81,11 +81,11 @@ async def get_memories(
 
 @router.post("/memories/create")
 async def create_memory(
-    content: str,
-    user_id: str = "soumya",
-    memory_type: str = "note",
-    tags: Optional[str] = None,
-    source: Optional[str] = None
+    content: str = Form(...),
+    user_id: str = Form("soumya"),
+    memory_type: str = Form("note"),
+    tags: Optional[str] = Form(None),
+    source: Optional[str] = Form(None)
 ):
     """Create a new memory."""
     memory_service: IMemoryService = resolve(IMemoryService)
