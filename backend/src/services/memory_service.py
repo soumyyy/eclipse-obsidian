@@ -22,7 +22,13 @@ class MemoryService:
         content: str,
         memory_type: str = "note",
         tags: Optional[List[str]] = None,
-        source: Optional[str] = None
+        source: Optional[str] = None,
+        priority: Optional[int] = None,
+        confidence: Optional[float] = None,
+        ttl_days: Optional[int] = None,
+        due_text: Optional[str] = None,
+        due_ts: Optional[datetime] = None,
+        canonical_key: Optional[str] = None
     ) -> MemoryItem:
         """Add a new memory"""
         # Coerce memory_type string to MemoryType enum safely
@@ -39,6 +45,12 @@ class MemoryService:
             memory_type=mt,
             tags=tags or [],
             source=source or "manual",
+            priority=priority or 2,
+            confidence=confidence or 0.8,
+            ttl_days=ttl_days,
+            due_text=due_text,
+            due_ts=due_ts,
+            canonical_key=canonical_key or "",
             created_at=datetime.utcnow(),
             updated_at=datetime.utcnow()
         )

@@ -228,6 +228,10 @@ class SQLiteMemoryRepository(IMemoryRepository):
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
 
+            due_ts = memory.due_ts
+            if isinstance(due_ts, datetime):
+                due_ts = int(due_ts.timestamp())
+
             params = [
                 memory.user_id,
                 now_ts,
@@ -237,7 +241,7 @@ class SQLiteMemoryRepository(IMemoryRepository):
                 memory.confidence,
                 memory.ttl_days,
                 memory.due_text,
-                memory.due_ts,
+                due_ts,
                 memory.canonical_key,
                 memory.source,
                 ','.join(memory.tags) if memory.tags else None,

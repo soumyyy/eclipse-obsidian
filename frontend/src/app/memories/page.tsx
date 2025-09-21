@@ -35,6 +35,9 @@ export default function MemoriesPage() {
   const [editContent, setEditContent] = useState("");
   const [isMaintenanceRunning, setIsMaintenanceRunning] = useState(false);
   const [maintenanceStats, setMaintenanceStats] = useState<MaintenanceStats | null>(null);
+  const [newMemoryContent, setNewMemoryContent] = useState("");
+  const [creatingMemory, setCreatingMemory] = useState(false);
+  const [createFeedback, setCreateFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     fetchMemories();
@@ -137,6 +140,50 @@ export default function MemoriesPage() {
     }
   };
 
+  const createMemory = async () => {
+    const content = newMemoryContent.trim();
+    if (!content || creatingMemory) return;
+
+    setCreatingMemory(true);
+    setCreateFeedback(null);
+
+    try {
+      const body = new URLSearchParams({
+        user_id: "soumya",
+        content,
+        memory_type: "note",
+        source: "manual"
+      });
+
+      const response = await fetch(`${getBackendUrl()}/memories/create`, {
+        method: "POST",
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'X-API-Key': process.env.NEXT_PUBLIC_BACKEND_TOKEN || ''
+        },
+        body: body.toString()
+      });
+
+      const data = await response.json().catch(() => ({} as Record<string, unknown>));
+      const ok = typeof data?.ok === 'boolean' ? data.ok : response.ok;
+      if (!ok) {
+        const detail = (data?.detail || data?.error || data?.message || 'Failed to create memory') as string;
+        throw new Error(detail);
+      }
+
+      setNewMemoryContent("");
+      setCreateFeedback("Memory saved.");
+      await fetchMemories();
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      console.error("Error creating memory:", errorMessage);
+      setCreateFeedback(`Failed to save: ${errorMessage}`);
+    } finally {
+      setCreatingMemory(false);
+      setTimeout(() => setCreateFeedback(null), 4000);
+    }
+  };
+
   const filteredMemories = memories.filter(memory =>
     (memory.content || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
     (memory.type || '').toLowerCase().includes(searchTerm.toLowerCase())
@@ -166,7 +213,7 @@ export default function MemoriesPage() {
             <Button
               onClick={runMemoryMaintenance}
               disabled={isMaintenanceRunning}
-              className="bg-white/10 hover:bg白/20 text-white px-4 py-2 rounded-xl transition-colors border border-white/20"
+              className="bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-xl transition-colors border border-white/20"
             >
               {isMaintenanceRunning ? (
                 <>
@@ -191,6 +238,40 @@ export default function MemoriesPage() {
               </div>
             )}
           </div>
+        </div>
+
+        {/* Quick Add Memory */}
+        <div className="mb-4 bg-white/5 border border-white/10 rounded-2xl p-3 sm:p-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
+            <textarea
+              value={newMemoryContent}
+              onChange={(e) => setNewMemoryContent(e.target.value)}
+              placeholder="Capture a fact, preference, or lesson to remember"
+              rows={3}
+              className="w-full bg-black/30 border border-white/10 rounded-xl p-2.5 text-sm text-white placeholder-white/40 focus:border-white/20 focus:ring-white/10 resize-none"
+            />
+            <div className="flex sm:flex-col gap-2 sm:gap-3 w-full sm:w-auto">
+              <Button
+                onClick={createMemory}
+                disabled={creatingMemory || newMemoryContent.trim().length === 0}
+                className="bg-white/15 hover:bg-white/25 text-white px-4 py-2 rounded-xl transition-colors border border-white/20 w-full sm:w-auto"
+              >
+                {creatingMemory ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  <span>Remember</span>
+                )}
+              </Button>
+            </div>
+          </div>
+          {createFeedback && (
+            <div className="mt-2 text-xs text-white/60">
+              {createFeedback}
+            </div>
+          )}
         </div>
 
         {/* Memories Content */}
