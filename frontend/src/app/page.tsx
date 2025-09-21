@@ -28,6 +28,9 @@ function createOptimisticSession(sessionId: string, title = "New Chat"): ChatSes
   };
 }
 
+const MAX_INPUT_HEIGHT = 320;
+const FALLBACK_INPUT_HEIGHT = 40;
+
 
 
 export default function Home() {
@@ -60,16 +63,6 @@ export default function Home() {
     onTaskSuggestionsUpdate: fetchTaskSuggestions
   });
 
-  // Simplified input handlers
-  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setInput(e.target.value);
-    const el = inputRef.current;
-    if (el) {
-      el.style.height = 'auto';
-      el.style.height = Math.min(el.scrollHeight, 160) + 'px';
-    }
-  }, [setInput]);
-
   const sendMessageRef = useRef<((message: string) => Promise<void>) | null>(null);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -88,6 +81,71 @@ export default function Home() {
   const recordedChunksRef = useRef<Blob[]>([]);
   const scrollAnimRef = useRef<number | null>(null);
   const transcribeIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const baseInputHeightRef = useRef<number>(0);
+
+  const adjustTextareaHeight = useCallback(() => {
+    const el = inputRef.current;
+    if (!el) return;
+
+    if (!baseInputHeightRef.current) {
+      let initialHeight = el.offsetHeight;
+      if (!initialHeight || initialHeight <= 0) {
+        initialHeight = el.scrollHeight;
+      }
+      if ((!initialHeight || initialHeight <= 0) && typeof window !== 'undefined') {
+        try {
+          const computed = window.getComputedStyle(el);
+          const padding = parseFloat(computed.paddingTop || '0') + parseFloat(computed.paddingBottom || '0');
+          const lineHeight = parseFloat(computed.lineHeight || '0');
+          initialHeight = lineHeight + padding;
+        } catch {
+          initialHeight = FALLBACK_INPUT_HEIGHT;
+        }
+      }
+      baseInputHeightRef.current = Math.max(initialHeight || FALLBACK_INPUT_HEIGHT, FALLBACK_INPUT_HEIGHT);
+    }
+
+    const minHeight = baseInputHeightRef.current || FALLBACK_INPUT_HEIGHT;
+
+    el.style.height = 'auto';
+
+    const value = el.value;
+    if (!value.trim()) {
+      el.style.height = `${minHeight}px`;
+      return;
+    }
+
+    const nextHeight = Math.min(Math.max(el.scrollHeight, minHeight), MAX_INPUT_HEIGHT);
+    el.style.height = `${nextHeight}px`;
+  }, []);
+
+  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInput(e.target.value);
+    adjustTextareaHeight();
+  }, [setInput, adjustTextareaHeight]);
+
+  const isLikelyCodeSnippet = useCallback((rawText: string) => {
+    const text = rawText.trim();
+    if (!text) return false;
+    if (text.includes('```')) return true;
+
+    const lines = text.split(/\r?\n/).filter(line => line.trim().length > 0);
+    if (lines.length < 2) return false;
+
+    const keywordPattern = /\b(function|class|import|export|const|let|var|if|for|while|return|=>)\b/;
+    const structuralPattern = /[{}();<>]/;
+    const indentationPattern = /^( {2,}|\t)/;
+
+    let keywordMatches = 0;
+    let structuralMatches = 0;
+
+    for (const line of lines) {
+      if (keywordPattern.test(line)) keywordMatches += 1;
+      if (structuralPattern.test(line) || indentationPattern.test(line)) structuralMatches += 1;
+    }
+
+    return keywordMatches >= 2 || (keywordMatches >= 1 && structuralMatches >= 1);
+  }, []);
 
   // State
   const [recording, setRecording] = useState(false);
@@ -235,6 +293,14 @@ export default function Home() {
   useEffect(() => {
     setIsClient(true);
   }, []);
+
+  useEffect(() => {
+    adjustTextareaHeight();
+  }, [adjustTextareaHeight]);
+
+  useEffect(() => {
+    adjustTextareaHeight();
+  }, [input, adjustTextareaHeight]);
 
   useEffect(() => {
     fetchTaskSuggestions();
@@ -740,14 +806,21 @@ export default function Home() {
         if (item.type.startsWith("text/")) {
           item.getAsString((text) => {
             if (!text) return;
-            const looksLikeCode = /```[\s\S]*```/.test(text) ||
-                                  (text.includes('\n') && /\b(function|class|import|export|const|let|var|if|for|while|return)\b/.test(text));
-            if (looksLikeCode) {
+            if (isLikelyCodeSnippet(text)) {
               const blob = new Blob([text], { type: 'text/markdown' });
               const file = new File([blob], 'pasted-code.md', { type: 'text/markdown' });
               setPendingFiles(prev => [...prev, file]);
             } else {
-              setInput(prev => (prev ? prev + (prev.endsWith(' ') ? '' : ' ') + text : text));
+              setInput(prev => {
+                if (!prev) {
+                  return text;
+                }
+                const needsSeparator = !prev.endsWith(' ') && !prev.endsWith('\n') && !text.startsWith('\n');
+                return needsSeparator ? `${prev} ${text}` : `${prev}${text}`;
+              });
+              if (typeof window !== 'undefined') {
+                window.requestAnimationFrame(adjustTextareaHeight);
+              }
             }
           });
         } else if (item.type.startsWith("application/") || item.type.startsWith("image/")) {
@@ -760,7 +833,7 @@ export default function Home() {
     return () => {
       el.removeEventListener('paste', onPaste as unknown as EventListener);
     };
-  }, [setInput, setPendingFiles]);
+  }, [setInput, setPendingFiles, isLikelyCodeSnippet, adjustTextareaHeight]);
 
   return (
     <div className="min-h-screen bg-black text-white">
@@ -935,7 +1008,7 @@ export default function Home() {
                   sendMessageRef.current?.(input);
                 }
               }}
-              className="relative rounded-2xl border border-white/20 bg-black/80 backdrop-blur-xl shadow-2xl transition-all duration-200 overflow-hidden pt-2"
+              className="relative rounded-2xl border border-white/20 bg-black/80 backdrop-blur-xl shadow-2xl transition-all duration-200 overflow-hidden pt-0"
             >
               {loading && <div className="loading-underline" />}
 
@@ -953,7 +1026,7 @@ export default function Home() {
                       placeholder={loading ? "Waiting for reply..." : creatingSession ? "Creating new chat..." : "Hey soumya"}
                       ref={inputRef}
                       rows={1}
-                      className="w-full bg-transparent text-white px-0 py-0.5 outline-none placeholder:text-white/40 resize-none overflow-y-auto text-sm sm:text-base"
+                      className="w-full bg-transparent text-white px-0 pt-0.5 outline-none placeholder:text-white/40 resize-none overflow-y-auto text-sm sm:text-base"
                       style={{
                         border: 'none',
                         boxShadow: 'none',

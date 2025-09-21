@@ -137,11 +137,13 @@ export default function MarkdownRenderer({ content, className }: Props) {
     };
     return (
       <div className="relative my-3 sm:my-4 rounded-xl border border-white/15 bg-gradient-to-b from-white/5 to-white/10 shadow-lg overflow-hidden">
-        <div className="flex items-center justify-between px-3 py-1 border-b border-white/10 bg-black/2">
-          <span className="text-xs uppercase tracking-wide text-white/60 font-medium">{lang}</span>
+        <div className="flex items-center justify-between px-2 sm:px-3 py-0.5 sm:py-1 border-b border-white/10 bg-black/2 text-[10px] sm:text-xs">
+          <span className="text-[10px] sm:text-xs uppercase tracking-[0.2em] sm:tracking-wide text-white/60 font-medium leading-none">
+            {lang}
+          </span>
           <button
             onClick={onCopy}
-            className="text-xs px-2 py-1 rounded-md bg-white/10 hover:bg-white/15 text-white/80 border border-white/10"
+            className="flex items-center justify-center text-[10px] sm:text-xs px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md bg-white/10 hover:bg-white/15 text-white/80 border border-white/10 leading-none"
             aria-label="Copy code"
           >
             {copied ? "Copied" : "Copy"}

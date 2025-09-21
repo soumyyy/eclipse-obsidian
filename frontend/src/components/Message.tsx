@@ -135,9 +135,9 @@ export default function Message({ role, content, attachments, sources, stickyTop
               </div>
             )}
             {content && (
-          <pre className="whitespace-pre-wrap break-words text-sm text-neutral-100">
-            {content}
-          </pre>
+              <div className="whitespace-pre-wrap break-words text-sm text-neutral-100 leading-relaxed">
+                {content}
+              </div>
             )}
           </div>
         ) : (
