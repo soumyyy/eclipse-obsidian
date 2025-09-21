@@ -765,17 +765,13 @@ export default function Home() {
       }
 
       // Call the hook's sendMessage function (handles task extraction and session title updates)
-      await sendChatMessage(
-        userMessage,
-        targetSession,
-        extractTaskCandidates,
+      await sendChatMessage(userMessage, targetSession, {
         smoothScrollToBottom,
-        listRef as React.RefObject<HTMLDivElement>,
-        {
-          useMemory: memoryEnabled,
-          useRag: memoryEnabled
-        }
-      );
+        listRef: listRef as React.RefObject<HTMLDivElement>,
+        useMemory: memoryEnabled,
+        useRag: memoryEnabled,
+        taskExtractor: extractTaskCandidates
+      });
 
       // Trigger sidebar refresh after message is sent (for session title updates)
       if (messages.length === 0) {

@@ -96,12 +96,12 @@ export function useChat(options?: UseChatOptions) {
   const sendMessage = async (
     userMessage: string,
     activeSession: string,
-    extractTaskCandidatesParam?: (message: string, index: number) => void,
-    smoothScrollToBottom: (duration?: number) => void,
-    listRef: React.RefObject<HTMLDivElement>,
-    flowOptions?: {
+    helpers: {
+      smoothScrollToBottom: (duration?: number) => void;
+      listRef: React.RefObject<HTMLDivElement>;
       useMemory?: boolean;
       useRag?: boolean;
+      taskExtractor?: (message: string, index: number) => void;
     }
   ) => {
     if (!userMessage.trim()) return;
@@ -136,11 +136,11 @@ export function useChat(options?: UseChatOptions) {
         return next;
       });
     });
-    smoothScrollToBottom(600);
+    helpers.smoothScrollToBottom(600);
 
     // Extract task candidates for the new user message
     try {
-      const taskExtractor = extractTaskCandidatesParam ?? taskManagement.extractTaskCandidates;
+      const taskExtractor = helpers.taskExtractor ?? taskManagement.extractTaskCandidates;
       if (taskExtractor) {
         await taskExtractor(userMessage, userMessageIndex);
       }
@@ -212,8 +212,8 @@ export function useChat(options?: UseChatOptions) {
         user_id: "soumya",
         message: userMessage,
         session_id: activeSession,
-        use_memory: flowOptions?.useMemory !== false,
-        use_rag: flowOptions?.useRag !== false
+        use_memory: helpers.useMemory !== false,
+        use_rag: helpers.useRag !== false
       });
 
       if (!response.ok) {
@@ -226,9 +226,9 @@ export function useChat(options?: UseChatOptions) {
       }
 
       // If user was near bottom, follow the placeholder
-      const el = listRef.current;
+      const el = helpers.listRef.current;
       const wasNearBottom = !!el && (el.scrollHeight - el.scrollTop - el.clientHeight < 120);
-      if (wasNearBottom) requestAnimationFrame(() => smoothScrollToBottom(300));
+      if (wasNearBottom) requestAnimationFrame(() => helpers.smoothScrollToBottom(300));
 
       const decoder = new TextDecoder();
       let buffer = "";

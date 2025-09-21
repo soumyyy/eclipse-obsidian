@@ -51,7 +51,7 @@ export default function Message({ role, content, attachments, sources, stickyTop
       // Also handle fences where content starts immediately after language without newline
       txt = txt.replace(/```(?:math|latex)\s*```/gi, "");
       // Normalize standalone $$ expressions to block form
-      txt = txt.replace(/\$\$\s*([^$]+?)\s*\$\$/gs, (_m, p1) => {
+      txt = txt.replace(/\$\$\s*([\s\S]+?)\s*\$\$/g, (_m, p1) => {
         const body = (p1 || "").trim();
         if (!body) return "";
         return `\n\n$$\n${body}\n$$\n\n`;
