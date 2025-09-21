@@ -99,7 +99,11 @@ export function useChat(options?: UseChatOptions) {
     activeSession: string,
     extractTaskCandidates: (message: string, index: number) => void,
     smoothScrollToBottom: (duration?: number) => void,
-    listRef: React.RefObject<HTMLDivElement>
+    listRef: React.RefObject<HTMLDivElement>,
+    flowOptions?: {
+      useMemory?: boolean;
+      useRag?: boolean;
+    }
   ) => {
     if (!userMessage.trim()) return;
 
@@ -202,7 +206,13 @@ export function useChat(options?: UseChatOptions) {
     typewriterRef.current.buffer = "";
 
     try {
-      const response = await apiChatStream({ user_id: "soumya", message: userMessage, session_id: activeSession });
+      const response = await apiChatStream({
+        user_id: "soumya",
+        message: userMessage,
+        session_id: activeSession,
+        use_memory: flowOptions?.useMemory !== false,
+        use_rag: flowOptions?.useRag !== false
+      });
 
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);

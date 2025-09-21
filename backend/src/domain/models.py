@@ -184,6 +184,8 @@ class ChatRequest(BaseModel):
     make_note: Optional[str] = None
     save_fact: Optional[str] = None
     stream: bool = True
+    use_memory: bool = True
+    use_rag: bool = True
 
 
 class ChatResponse(BaseModel):

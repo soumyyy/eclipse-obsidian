@@ -30,6 +30,7 @@ function createOptimisticSession(sessionId: string, title = "New Chat"): ChatSes
 
 const MAX_INPUT_HEIGHT = 320;
 const FALLBACK_INPUT_HEIGHT = 40;
+const MEMORY_PREF_KEY = 'eclipse_memory_enabled';
 
 
 
@@ -158,6 +159,7 @@ export default function Home() {
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const [isClient, setIsClient] = useState(false);
   const [creatingSession, setCreatingSession] = useState(false);
+  const [memoryEnabled, setMemoryEnabled] = useState(true);
 
 
   const [healthy, setHealthy] = useState<boolean | null>(null);
@@ -293,6 +295,23 @@ export default function Home() {
   useEffect(() => {
     setIsClient(true);
   }, []);
+
+  useEffect(() => {
+    if (!isClient) return;
+    try {
+      const stored = localStorage.getItem(MEMORY_PREF_KEY);
+      if (stored !== null) {
+        setMemoryEnabled(stored === 'true');
+      }
+    } catch {}
+  }, [isClient]);
+
+  useEffect(() => {
+    if (!isClient) return;
+    try {
+      localStorage.setItem(MEMORY_PREF_KEY, memoryEnabled ? 'true' : 'false');
+    } catch {}
+  }, [memoryEnabled, isClient]);
 
   useEffect(() => {
     adjustTextareaHeight();
@@ -750,7 +769,11 @@ export default function Home() {
         targetSession,
         extractTaskCandidates,
         smoothScrollToBottom,
-        listRef as React.RefObject<HTMLDivElement>
+        listRef as React.RefObject<HTMLDivElement>,
+        {
+          useMemory: memoryEnabled,
+          useRag: memoryEnabled
+        }
       );
 
       // Trigger sidebar refresh after message is sent (for session title updates)
@@ -1038,17 +1061,34 @@ export default function Home() {
 
                 {/* Mobile Lower Row - Action Buttons */}
                 <div className="flex items-center justify-between px-2 py-0.5">
-                  {/* Left side - Attachment button */}
-                  <button
-                    type="button"
-                    aria-label="Upload files"
-                    title="Upload files"
-                    disabled={loading}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center justify-center w-7 h-7 text-white/60 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0 rounded-lg"
-                  >
-                    <Paperclip size={20} className="sm:w-[20px] sm:h-[20px]" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="Upload files"
+                      title="Upload files"
+                      disabled={loading}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center justify-center w-7 h-7 text-white/60 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0 rounded-lg"
+                    >
+                      <Paperclip size={20} className="sm:w-[20px] sm:h-[20px]" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMemoryEnabled((prev) => !prev)}
+                      className="inline-flex items-center justify-center h-7"
+                      aria-pressed={memoryEnabled}
+                      aria-label="Toggle memory context"
+                      title="Toggle memory context"
+                    >
+                      <span
+                        className={`relative inline-flex items-center h-4 w-8 rounded-full border border-white/25 transition-colors duration-200 ${memoryEnabled ? 'bg-emerald-500/80' : 'bg-rose-500/80'}`}
+                      >
+                        <span
+                          className={`absolute h-3.5 w-3.5 rounded-full bg-white shadow transition-transform duration-200 ${memoryEnabled ? 'translate-x-4' : 'translate-x-0.5'}`}
+                        />
+                      </span>
+                    </button>
+                  </div>
 
                   {/* Right side - Mic and Send buttons */}
                   <div className="flex items-center gap-1">
@@ -1116,6 +1156,22 @@ export default function Home() {
                   className="inline-flex items-center justify-center w-9 h-9 text-white/60 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0 rounded-lg"
                 >
                   <Paperclip size={18} className="sm:w-[18px] sm:h-[18px]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMemoryEnabled((prev) => !prev)}
+                  className="hidden sm:inline-flex items-center justify-center h-9"
+                  aria-pressed={memoryEnabled}
+                  aria-label="Toggle memory context"
+                  title="Toggle memory context"
+                >
+                  <span
+                    className={`relative inline-flex items-center h-5 w-10 rounded-full border border-white/25 transition-colors duration-200 ${memoryEnabled ? 'bg-emerald-500/80' : 'bg-rose-500/80'}`}
+                  >
+                    <span
+                      className={`absolute h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ${memoryEnabled ? 'translate-x-5' : 'translate-x-0.5'}`}
+                    />
+                  </span>
                 </button>
 
                 {/* Text input area */}

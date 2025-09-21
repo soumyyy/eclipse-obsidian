@@ -40,8 +40,8 @@ async def chat(
             user_id=request.user_id,
             message=request.message,
             session_id=request.session_id,
-            use_memory=True,
-            use_rag=True
+            use_memory=request.use_memory,
+            use_rag=request.use_rag
         )
 
         # Handle task extraction if requested
@@ -96,8 +96,8 @@ async def chat_stream(
                     user_id=request.user_id,
                     message=request.message,
                     session_id=request.session_id,
-                    use_memory=True,
-                    use_rag=True
+                    use_memory=request.use_memory,
+                    use_rag=request.use_rag
                 ):
                     yield chunk
 

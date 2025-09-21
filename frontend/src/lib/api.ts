@@ -8,7 +8,16 @@ const authHeaders = (): Record<string, string> => {
   return headers;
 };
 
-export type ChatPayload = { user_id: string; message: string; session_id?: string; make_note?: string; save_task?: string; save_fact?: string };
+export type ChatPayload = {
+  user_id: string;
+  message: string;
+  session_id?: string;
+  make_note?: string;
+  save_task?: string;
+  save_fact?: string;
+  use_memory?: boolean;
+  use_rag?: boolean;
+};
 
 export async function apiChat(body: ChatPayload) {
   const res = await fetch(`/api/chat`, {
@@ -132,4 +141,3 @@ export async function apiTaskSuggestionReject(suggestionId: number, userId = "so
   if (!res.ok) throw new Error("task suggestion reject failed");
   return res.json();
 }
-
